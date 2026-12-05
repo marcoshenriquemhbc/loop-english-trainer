@@ -257,6 +257,22 @@
   textarea{ line-height: 1.6; }
   .field-label{ color: #b3b0b8; font-size: 11px; margin-bottom: 6px; }
   .expl-key input{ background: #1d1d24; border: 1px solid #3a3a44; color: #f5f2ef; font-size: 15px; }
+  input[type="text"], input[type="password"]{ padding: 13px 16px; }
+  .picker-box input[type="text"]{ width: 100%; flex: none; margin: 6px 0 4px; }
+
+  /* ===== velocidade variável ===== */
+  .var-box{ margin: 14px 0 4px; padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+  .var-head{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+  .var-head .field-label{ margin:0; }
+  .var-toggle{ background: var(--surface); color: var(--muted); border: 1px solid var(--line); padding: 8px 14px; font-size: 12px; }
+  .var-toggle:hover{ border-color: var(--crimson); }
+  .var-toggle.on{ background: var(--crimson); border-color: var(--crimson); color: #fff; }
+  .var-help{ font-size: 13px; line-height: 1.5; color: var(--muted); margin: 0 0 12px; }
+  .var-presets{ display:flex; gap:6px; flex-wrap:wrap; margin-top: 10px; }
+  .chip{ background: var(--surface); color: var(--text); border: 1px solid var(--line); padding: 7px 12px; font-family:'Inter', sans-serif; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; border-radius: 20px; }
+  .chip:hover{ border-color: var(--crimson); }
+  .var-note{ font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; min-height: 18px; }
+  .var-note.err{ color: #f4a6b4; }
 </style>
 </head>
 <body>
@@ -486,7 +502,22 @@
     <button class="dp-close" id="pickerClose" aria-label="Fechar">✕</button>
     <h4 id="pickerTitle"></h4>
     <div id="pickerSlotMode" class="picker-slot"></div>
-    <div id="pickerSlotSpeed" class="picker-slot"></div>
+    <div id="pickerSlotSpeed" class="picker-slot">
+      <div class="var-box">
+        <div class="var-head">
+          <span class="field-label">Velocidade variável</span>
+          <button class="var-toggle" id="varToggleBtn">Desligada</button>
+        </div>
+        <p class="var-help">Vale para os modos 01 e 02. Cada vez que o bloco toca de novo, usa a próxima velocidade da sequência, e no fim ela recomeça. Os valores são arredondados para as velocidades que o YouTube aceita (0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75 e 2).</p>
+        <span class="field-label">Sequência (separada por vírgula, use ponto nos decimais)</span>
+        <input type="text" id="varSeqInput" placeholder="ex.: 1, 0.75, 1.25">
+        <div class="var-presets">
+          <button class="chip" data-seq="1, 0.75, 1.25">normal · lento · rápido</button>
+          <button class="chip" data-seq="1, 0.5, 1.5, 1">amplo: 1 · 0.5 · 1.5</button>
+        </div>
+        <div class="var-note" id="varNote"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1445,8 +1476,9 @@ function seekToBlock(index, play){
   blockRepeatCount = 0;
   visited.add(currentBlock);
   if(engine){
+    passIndex = 0;
     engine.seekTo(unitStart(currentBlock));
-    engine.setRate(currentRate);
+    applyPassRate();
     if(play !== false){
       if(playbackMode === 'bilingual') playBi('en');
       else engine.play();
@@ -1510,14 +1542,18 @@ function startLoopWatcher(){
     const blockEnd = unitEnd(currentBlock);
     if(t >= blockEnd - 0.15){
       if(playbackMode === 'loop'){
+        passIndex++;
         engine.seekTo(unitStart(currentBlock));
+        applyPassRate();
       } else if(playbackMode === 'repeatN'){
         blockRepeatCount++;
         if(blockRepeatCount >= repeatTarget){
           if(currentBlock < totalBlocks - 1){ seekToBlock(currentBlock + 1, true); }
           else { blockRepeatCount = 0; engine.seekTo(unitStart(currentBlock)); }
         } else {
+          passIndex = blockRepeatCount;
           engine.seekTo(unitStart(currentBlock));
+          applyPassRate();
         }
       } else if(playbackMode === 'continuous'){
         if(currentBlock < totalBlocks - 1){ advanceBlockDisplay(currentBlock + 1); }
@@ -1759,9 +1795,27 @@ const modePickerBtn = document.getElementById('modePickerBtn');
 const speedPickerBtn = document.getElementById('speedPickerBtn');
 let pickerOpen = null;
 
+/* ----- velocidade variável: sequência de velocidades aplicada a cada repetição ----- */
+let variableOn = localDB.get('varOn') === '1';
+function parseSeq(s){
+  return String(s).split(/[,;]/)
+    .map(x => parseFloat(x.trim()))
+    .filter(x => !isNaN(x) && x > 0)
+    .map(x => Math.min(2, Math.max(0.25, x)))
+    .slice(0, 12);
+}
+let variableRates = parseSeq(localDB.get('varSeq') || '1, 0.75, 1.25');
+if(!variableRates.length) variableRates = [1, 0.75, 1.25];
+let passIndex = 0;   // quantas vezes o bloco atual já foi tocado (0 = primeira)
+function currentPassRate(){
+  if(!variableOn || !variableRates.length) return currentRate;
+  return variableRates[passIndex % variableRates.length];
+}
+function applyPassRate(){ if(engine) engine.setRate(currentPassRate()); }
+
 const speedRows = document.querySelectorAll('.speed-row');
 slotMode.appendChild(speedRows[0]);
-slotSpeed.appendChild(speedRows[1]);
+slotSpeed.prepend(speedRows[1]);
 
 function currentModeLabel(){
   const b = document.querySelector('.mode-btn.active');
@@ -1769,7 +1823,9 @@ function currentModeLabel(){
 }
 function refreshPickerLabels(){
   modePickerBtn.textContent = 'Modo: ' + currentModeLabel() + ' ▾';
-  speedPickerBtn.textContent = 'Velocidade: ' + currentRate + 'x ▾';
+  speedPickerBtn.textContent = variableOn
+    ? 'Velocidade: variável ▾'
+    : 'Velocidade: ' + currentRate + 'x ▾';
 }
 function openPicker(kind){
   pickerOpen = kind;
@@ -1789,6 +1845,51 @@ pickerModal.addEventListener('click', (e) => { if(e.target === pickerModal) clos
 document.querySelectorAll('.mode-btn, .speed-btn[data-rate]').forEach(b => {
   b.addEventListener('click', () => { refreshPickerLabels(); closePicker(); });
 });
+/* ----- velocidade variável: controles do painel ----- */
+const varToggleBtn = document.getElementById('varToggleBtn');
+const varSeqInput = document.getElementById('varSeqInput');
+const varNote = document.getElementById('varNote');
+function renderVar(){
+  varToggleBtn.textContent = variableOn ? 'Ligada' : 'Desligada';
+  varToggleBtn.classList.toggle('on', variableOn);
+  varSeqInput.value = variableRates.join(', ');
+}
+function setVariable(on){
+  variableOn = on;
+  localDB.set('varOn', on ? '1' : '0');
+  renderVar();
+  refreshPickerLabels();
+  applyPassRate();
+}
+function applySeqFromInput(){
+  const seq = parseSeq(varSeqInput.value);
+  if(!seq.length){
+    varNote.className = 'var-note err';
+    varNote.textContent = 'Use números separados por vírgula, por exemplo: 1, 0.75, 1.25';
+    return;
+  }
+  variableRates = seq;
+  localDB.set('varSeq', seq.join(', '));
+  varSeqInput.value = seq.join(', ');
+  varNote.className = 'var-note';
+  varNote.textContent = 'Sequência salva.';
+  refreshPickerLabels();
+  applyPassRate();
+}
+varToggleBtn.addEventListener('click', () => setVariable(!variableOn));
+varSeqInput.addEventListener('change', applySeqFromInput);
+varSeqInput.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter'){ e.preventDefault(); applySeqFromInput(); varSeqInput.blur(); }
+});
+document.querySelectorAll('.chip[data-seq]').forEach(c => {
+  c.addEventListener('click', () => { varSeqInput.value = c.dataset.seq; applySeqFromInput(); });
+});
+/* tocar numa velocidade fixa desliga a variável */
+document.querySelectorAll('.speed-btn[data-rate]').forEach(b => {
+  b.addEventListener('click', () => { if(variableOn) setVariable(false); });
+});
+renderVar();
+
 document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && pickerOpen) closePicker(); });
 refreshPickerLabels();
 
