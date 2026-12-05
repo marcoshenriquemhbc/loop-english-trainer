@@ -224,6 +224,39 @@
   .pt-wrap.on{ display:block; }
   .pt-frame{ aspect-ratio:auto; height:180px; }
   #player-pt-mount{ width:100%; height:100%; }
+
+  /* ===== botões de modo e velocidade ===== */
+  .picker-row{ display:flex; gap:10px; flex-wrap:wrap; padding: 4px 16px 16px; }
+  .picker-btn{ flex:1 1 200px; background: var(--surface-2); color: var(--text); border:1px solid var(--line); padding: 14px 16px; font-family:'Inter', sans-serif; font-size:14px; font-weight:500; letter-spacing:0; text-transform:none; text-align:left; border-radius:6px; }
+  .picker-btn:hover{ border-color: var(--crimson); }
+
+  /* ===== painel que abre ao tocar em Modo ou Velocidade ===== */
+  .picker-modal{ position:fixed; inset:0; background: rgba(0,0,0,0.72); z-index: 1260; display:none; align-items:flex-end; justify-content:center; }
+  .picker-modal.show{ display:flex; }
+  .picker-box{ position:relative; background: var(--surface); border:1px solid var(--crimson-dim); border-radius: 14px 14px 0 0; padding: 22px 16px calc(20px + env(safe-area-inset-bottom)); width:100%; max-width: 640px; max-height: 80vh; overflow-y:auto; font-family:'Inter', sans-serif; }
+  @media (min-width: 640px){
+    .picker-modal{ align-items:center; }
+    .picker-box{ border-radius: 12px; }
+  }
+  .picker-box h4{ font-family:'Oswald', sans-serif; text-transform:uppercase; letter-spacing:0.03em; color: var(--crimson); margin: 0 0 16px; font-size: 18px; font-weight:600; padding-right: 28px; }
+  .picker-box .dp-close{ position:absolute; top:12px; right:14px; background:none; border:none; color:var(--muted); font-size:16px; cursor:pointer; padding:4px 8px; line-height:1; }
+  .picker-box .speed-row{ padding: 0 0 6px; }
+  .picker-box .speed-row .field-label{ display:none; }
+  .picker-box .mode-btn{ flex: 1 1 100%; text-align:left; font-family:'Inter', sans-serif; font-size:15px; font-weight:500; text-transform:none; letter-spacing:0; padding: 14px 16px; }
+  .picker-box .speed-btn[data-rate]{ flex: 1 1 auto; min-width: 64px; text-align:center; padding: 13px 10px; font-size: 13px; }
+  .picker-box #repeatCountInput{ width: 80px; padding: 12px 10px; }
+
+  /* ===== campos de texto mais legíveis ===== */
+  input[type="text"], input[type="number"], input[type="password"], textarea, .mail-input{
+    background: #1d1d24; border: 1px solid #3a3a44; color: #f5f2ef; font-size: 15px;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, textarea:focus, .mail-input:focus{
+    border-color: var(--crimson); box-shadow: 0 0 0 3px rgba(220,47,79,0.18);
+  }
+  input::placeholder, textarea::placeholder{ color: #6e6c75; opacity: 1; }
+  textarea{ line-height: 1.6; }
+  .field-label{ color: #b3b0b8; font-size: 11px; margin-bottom: 6px; }
+  .expl-key input{ background: #1d1d24; border: 1px solid #3a3a44; color: #f5f2ef; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -340,6 +373,11 @@
       <button class="btn-primary" id="nextBtn">Próximo bloco ▶</button>
     </div>
 
+    <div class="picker-row">
+      <button class="picker-btn" id="modePickerBtn">Modo ▾</button>
+      <button class="picker-btn" id="speedPickerBtn">Velocidade ▾</button>
+    </div>
+
     <div class="speed-row">
       <span class="field-label">Modo</span>
       <button class="speed-btn mode-btn active" data-mode="loop">01 · Loop no bloco</button>
@@ -439,6 +477,16 @@
     <h4 id="explTitle">Explicação</h4>
     <div class="expl-body" id="explBody"></div>
     <div class="expl-foot" id="explFoot"></div>
+  </div>
+</div>
+
+<!-- ===== PAINEL DE MODO / VELOCIDADE ===== -->
+<div class="picker-modal" id="pickerModal">
+  <div class="picker-box">
+    <button class="dp-close" id="pickerClose" aria-label="Fechar">✕</button>
+    <h4 id="pickerTitle"></h4>
+    <div id="pickerSlotMode" class="picker-slot"></div>
+    <div id="pickerSlotSpeed" class="picker-slot"></div>
   </div>
 </div>
 
@@ -1101,7 +1149,7 @@ document.getElementById('fileTranscript').addEventListener('change', (e) => {
    EXPLICAÇÃO DA FRASE (Gemini, chave guardada só no navegador)
    ===================================================================== */
 /* modelo do Gemini: troque aqui se o Google lançar uma versão nova */
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 const GEMINI_KEY_STORAGE = 'geminiKey';
 
 /* Instruções da skill professor-de-ingles, modo explicação (sem as fases).
@@ -1145,8 +1193,8 @@ function writeExplCache(index, text){
   localDB.set(explCacheKey(index), JSON.stringify({ s: segments[index].text, t: text }));
 }
 
-async function callGemini(sentence, apiKey){
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+async function callGeminiOnce(sentence, apiKey, model){
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -1155,8 +1203,7 @@ async function callGemini(sentence, apiKey){
       contents: [{ role: 'user', parts: [{ text: 'Frase para explicar: "' + sentence + '"' }] }],
       generationConfig: {
         temperature: 0.6,
-        maxOutputTokens: 2048,
-        thinkingConfig: { thinkingBudget: 0 }
+        maxOutputTokens: 2048
       }
     })
   });
@@ -1167,7 +1214,9 @@ async function callGemini(sentence, apiKey){
       throw new Error('chave recusada pelo Gemini' + (detail ? ' (' + detail + ')' : '') + '. Confira a chave ou troque-a.');
     if(res.status === 429)
       throw new Error('limite gratuito do Gemini atingido por agora. Tente em alguns minutos ou amanhã.');
-    throw new Error('erro ' + res.status + (detail ? ': ' + detail : ''));
+    const err = new Error('erro ' + res.status + (detail ? ': ' + detail : ''));
+    err.status = res.status;
+    throw err;
   }
   const data = await res.json();
   const cand = data.candidates && data.candidates[0];
@@ -1179,6 +1228,19 @@ async function callGemini(sentence, apiKey){
     throw new Error('a resposta veio vazia' + reason + '. Tente de novo.');
   }
   return text;
+}
+
+/* tenta o primeiro modelo; se ele tiver sido retirado (404), usa o próximo da lista */
+async function callGemini(sentence, apiKey){
+  let lastErr = null;
+  for(const model of GEMINI_MODELS){
+    try{ return await callGeminiOnce(sentence, apiKey, model); }
+    catch(e){
+      lastErr = e;
+      if(e.status !== 404) throw e;
+    }
+  }
+  throw lastErr;
 }
 
 function setExplBody(html){ document.getElementById('explBody').innerHTML = html; }
@@ -1685,11 +1747,57 @@ document.getElementById('readPrevBtn').addEventListener('click', () => { if(engi
 /* =====================================================================
    ATALHOS DE TECLADO
    ===================================================================== */
+/* =====================================================================
+   PAINÉIS DE MODO E VELOCIDADE
+   As linhas de botões continuam com os mesmos handlers; só mudam de lugar.
+   ===================================================================== */
+const pickerModal = document.getElementById('pickerModal');
+const pickerTitle = document.getElementById('pickerTitle');
+const slotMode = document.getElementById('pickerSlotMode');
+const slotSpeed = document.getElementById('pickerSlotSpeed');
+const modePickerBtn = document.getElementById('modePickerBtn');
+const speedPickerBtn = document.getElementById('speedPickerBtn');
+let pickerOpen = null;
+
+const speedRows = document.querySelectorAll('.speed-row');
+slotMode.appendChild(speedRows[0]);
+slotSpeed.appendChild(speedRows[1]);
+
+function currentModeLabel(){
+  const b = document.querySelector('.mode-btn.active');
+  return b ? b.textContent.replace(/^\d+\s*·\s*/, '') : '';
+}
+function refreshPickerLabels(){
+  modePickerBtn.textContent = 'Modo: ' + currentModeLabel() + ' ▾';
+  speedPickerBtn.textContent = 'Velocidade: ' + currentRate + 'x ▾';
+}
+function openPicker(kind){
+  pickerOpen = kind;
+  pickerTitle.textContent = kind === 'mode' ? 'Modo de reprodução' : 'Velocidade';
+  slotMode.style.display = kind === 'mode' ? 'block' : 'none';
+  slotSpeed.style.display = kind === 'speed' ? 'block' : 'none';
+  pickerModal.classList.add('show');
+}
+function closePicker(){
+  pickerOpen = null;
+  pickerModal.classList.remove('show');
+}
+modePickerBtn.addEventListener('click', () => openPicker('mode'));
+speedPickerBtn.addEventListener('click', () => openPicker('speed'));
+document.getElementById('pickerClose').addEventListener('click', closePicker);
+pickerModal.addEventListener('click', (e) => { if(e.target === pickerModal) closePicker(); });
+document.querySelectorAll('.mode-btn, .speed-btn[data-rate]').forEach(b => {
+  b.addEventListener('click', () => { refreshPickerLabels(); closePicker(); });
+});
+document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && pickerOpen) closePicker(); });
+refreshPickerLabels();
+
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement.tagName;
   if(tag === 'TEXTAREA' || tag === 'INPUT') return;
   if(readingOverlay.classList.contains('show')) return;
   if(document.getElementById('explModal').classList.contains('show')) return;
+  if(document.getElementById('pickerModal').classList.contains('show')) return;
   if(e.code === 'Space'){ e.preventDefault(); document.getElementById('playPauseBtn').click(); }
   if(e.code === 'ArrowRight') document.getElementById('nextBtn').click();
   if(e.code === 'ArrowLeft') document.getElementById('prevBtn').click();
