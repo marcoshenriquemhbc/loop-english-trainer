@@ -104,9 +104,18 @@
   .sentence-card{ display:none; margin: 14px 16px 0; padding:16px; background:var(--surface-2); border:1px solid var(--line); border-left:3px solid var(--crimson); border-radius:4px; }
   .sentence-card.on{ display:block; }
   .sent-label{ font-family:'JetBrains Mono', monospace; font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; margin-bottom:8px; }
+  .sent-nav{ display:flex; align-items:stretch; gap:10px; }
+  .sent-text{ flex:1 1 auto; min-width:0; }
   .sent-cur{ font-size:18px; line-height:1.5; color:var(--text); font-weight:500; min-height:54px; }
   .sent-pt{ font-size:15px; line-height:1.5; color:var(--amber); margin-top:8px; font-style:italic; min-height:20px; }
-  .sent-next{ font-size:13px; line-height:1.4; color:var(--muted); margin-top:10px; }
+  .nav-arrow{ flex:none; width:44px; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:4px; font-family:'Inter',sans-serif; font-size:18px; line-height:1; padding:0; display:flex; align-items:center; justify-content:center; text-transform:none; }
+  .nav-arrow:hover:not(:disabled){ border-color:var(--crimson); }
+  .nav-arrow:disabled{ opacity:.3; cursor:default; }
+  .sent-actions{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .expl-btn{ background:var(--surface); color:var(--amber); border:1px solid var(--amber-dim); padding:9px 14px; font-size:12px; }
+  .expl-btn:hover{ border-color:var(--amber); }
+  .expl-btn .expl-dot{ display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--amber); margin-right:6px; vertical-align:middle; }
+  .sent-next{ font-size:13px; line-height:1.4; color:var(--muted); margin-top:12px; }
   .sent-next .sn-tag{ font-family:'JetBrains Mono', monospace; font-size:10px; text-transform:uppercase; letter-spacing:.08em; margin-right:6px; }
 
   .timeline{ display:flex; gap: 2px; padding: 12px 16px 4px; overflow-x:auto; }
@@ -179,6 +188,24 @@
   .def-popup .dp-pos{ color: var(--amber); font-size:10px; text-transform:uppercase; letter-spacing:0.06em; margin-right:6px; }
   .def-popup .dp-close{ position:absolute; top:8px; right:10px; background:none; border:none; color:var(--muted); font-size:14px; cursor:pointer; padding:2px 6px; line-height:1; }
   .def-popup .dp-loading{ color: var(--muted); font-style: italic; }
+
+  /* ===== explicação por frase ===== */
+  .expl-modal{ position:fixed; inset:0; background: rgba(0,0,0,0.72); z-index: 1250; display:none; align-items:center; justify-content:center; padding: 20px; }
+  .expl-modal.show{ display:flex; }
+  .expl-box{ position:relative; background: var(--surface); border: 1px solid var(--crimson-dim); border-radius: 8px; padding: 26px 22px 20px; max-width: 580px; width:100%; max-height: 86vh; display:flex; flex-direction:column; font-family:'Inter',sans-serif; }
+  .expl-box .dp-close{ position:absolute; top:10px; right:12px; background:none; border:none; color:var(--muted); font-size:16px; cursor:pointer; padding:4px 8px; line-height:1; }
+  .expl-box h4{ font-family:'Oswald',sans-serif; text-transform:uppercase; letter-spacing:0.03em; color: var(--crimson); margin: 0 0 14px; font-size: 18px; font-weight:600; padding-right: 24px; }
+  .expl-body{ overflow-y:auto; -webkit-overflow-scrolling:touch; font-size:15px; line-height:1.75; color: var(--text); white-space: pre-wrap; min-height: 60px; }
+  .expl-body .expl-muted{ color: var(--muted); font-style: italic; }
+  .expl-body .expl-err{ color: #f4a6b4; }
+  .expl-foot{ display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; justify-content:flex-end; }
+  .expl-foot button{ background: var(--surface-2); color: var(--text); border:1px solid var(--line); padding: 10px 14px; font-size: 12px; }
+  .expl-foot button:hover{ border-color: var(--crimson); }
+  .expl-foot button.primary{ background: var(--crimson); border-color: var(--crimson); color:#fff; }
+  .expl-key input{ width:100%; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); padding: 12px 14px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 13px; outline:none; margin-top: 6px; }
+  .expl-key input:focus{ border-color: var(--crimson); }
+  .expl-key .field-label{ margin-bottom: 0; }
+  .expl-key a{ color: var(--amber); font-size: 12px; }
 
   .install-btn{ display:inline-flex; align-items:center; gap:8px; background: var(--surface-2); color: var(--text); border: 1px solid var(--crimson-dim); padding: 10px 16px; font-size: 12px; border-radius: 5px; margin-bottom: 20px; }
   .install-btn:hover{ border-color: var(--crimson); background: var(--crimson-dim); }
@@ -282,8 +309,17 @@
 
     <div class="sentence-card" id="sentenceCard">
       <div class="sent-label" id="sentLabel"></div>
-      <div class="sent-cur" id="sentCur"></div>
-      <div class="sent-pt" id="sentPt"></div>
+      <div class="sent-nav">
+        <button class="nav-arrow" id="sentPrevBtn" title="Frase anterior" aria-label="Frase anterior">◀</button>
+        <div class="sent-text">
+          <div class="sent-cur" id="sentCur"></div>
+          <div class="sent-pt" id="sentPt"></div>
+        </div>
+        <button class="nav-arrow" id="sentNextBtn" title="Próxima frase" aria-label="Próxima frase">▶</button>
+      </div>
+      <div class="sent-actions">
+        <button class="expl-btn" id="explBtn"><span class="expl-dot"></span>Explicar esta frase</button>
+      </div>
       <div class="sent-next"><span class="sn-tag">próxima</span><span id="sentNext"></span></div>
     </div>
 
@@ -395,6 +431,17 @@
   <button class="dp-close" id="defPopupClose">✕</button>
   <div id="defPopupBody"></div>
 </div>
+
+<!-- ===== EXPLICAÇÃO DA FRASE ===== -->
+<div class="expl-modal" id="explModal">
+  <div class="expl-box">
+    <button class="dp-close" id="explClose" aria-label="Fechar">✕</button>
+    <h4 id="explTitle">Explicação</h4>
+    <div class="expl-body" id="explBody"></div>
+    <div class="expl-foot" id="explFoot"></div>
+  </div>
+</div>
+
 <div class="install-modal" id="installModal">
   <div class="install-modal-box">
     <button class="dp-close" id="installModalClose">✕</button>
@@ -1000,6 +1047,8 @@ function updateSentenceCard(){
   document.getElementById('sentCur').textContent = segments[currentBlock] ? segments[currentBlock].text : '';
   document.getElementById('sentPt').textContent = ptLines[currentBlock] || '';
   document.getElementById('sentNext').textContent = segments[currentBlock + 1] ? segments[currentBlock + 1].text : '— fim —';
+  document.getElementById('sentPrevBtn').disabled = currentBlock <= 0;
+  document.getElementById('sentNextBtn').disabled = currentBlock >= segments.length - 1;
 }
 
 /* ----- tradução: carregar, salvar manualmente, status ----- */
@@ -1049,6 +1098,184 @@ document.getElementById('fileTranscript').addEventListener('change', (e) => {
 });
 
 /* =====================================================================
+   EXPLICAÇÃO DA FRASE (Gemini, chave guardada só no navegador)
+   ===================================================================== */
+/* modelo do Gemini: troque aqui se o Google lançar uma versão nova */
+const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_KEY_STORAGE = 'geminiKey';
+
+/* Instruções da skill professor-de-ingles, modo explicação (sem as fases).
+   Para mudar o tom ou o modelo de explicação, edite este texto. */
+const EXPL_SYSTEM = `Você é o professor particular de inglês do aluno. Tom informal, direto e bem-humorado, como um amigo brasileiro mais experiente em inglês. Nunca formal, nunca aula de escola. O aluno é B2: já busca fluência e tradução ativa. Não explique regra básica de gramática.
+
+Os exemplos que você cria devem vir do repertório dele, que é marketing digital: funil, copy, conversão, tráfego pago, negócios, empreendedorismo. Sempre que for dar um exemplo novo, use essas situações.
+
+Formatação: escreva em texto corrido, em parágrafos curtos. Sem markdown, sem asteriscos, sem negrito, sem listas com hífen ou número, sem emoji, sem títulos. O texto é lido em voz alta, então nenhum símbolo pode aparecer.
+
+Para cada frase em inglês que o aluno enviar, explique sempre nesta ordem:
+1. Repita a frase original em inglês.
+2. Dê a tradução natural em português, do jeito que se fala no dia a dia. Nunca tradução literal.
+3. Identifique a estrutura central da frase, o pedaço que se repete em outras situações. Dê um nome simples para ela (por exemplo: estrutura "I would like to" ou estrutura "I started doing"). Em seguida, dê dois ou três exemplos trocando o verbo ou o complemento, para ele ver o padrão funcionando. Prefira exemplos de marketing e negócios.
+4. Se houver uma palavra nova importante, explique o significado sempre no contexto da frase, nunca a palavra isolada. Mencione variações comuns da palavra se forem úteis, como "storyteller" e "storytelling".
+5. Termine com uma pergunta leve, como "fez sentido?" ou "pegou a lógica?".
+
+Regras que você nunca quebra:
+Nunca ensine gramática teórica: nada de gerúndio, particípio, subjuntivo ou regra de artigo. Você pode citar o nome gramatical de passagem, mas o foco é sempre o uso.
+Nunca ensine palavras isoladas. Sempre frases completas ou estruturas de frase.
+Se o aluno perguntar se a frase podia ser dita de outro jeito, responda com gentileza e firmeza: se o nativo falou assim, assim é o certo. Explique em duas ou três frases por que não vale abrir esse questionamento agora.
+Nunca deixe a explicação pesada. Seja curto e claro.`;
+
+const EXPL_PREFIX = 'expl:';
+let explIndex = -1;          // frase que está aberta no modal
+let explBusy = false;
+
+function explCacheKey(index){ return EXPL_PREFIX + currentKey + ':' + index; }
+
+function readExplCache(index){
+  const raw = localDB.get(explCacheKey(index));
+  if(!raw) return null;
+  try{
+    const obj = JSON.parse(raw);
+    /* só vale se a frase for a mesma (se a transcrição mudou, a explicação antiga não serve) */
+    if(obj && obj.s === segments[index].text && obj.t) return obj.t;
+  }catch(e){}
+  return null;
+}
+function writeExplCache(index, text){
+  localDB.set(explCacheKey(index), JSON.stringify({ s: segments[index].text, t: text }));
+}
+
+async function callGemini(sentence, apiKey){
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: EXPL_SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: 'Frase para explicar: "' + sentence + '"' }] }],
+      generationConfig: {
+        temperature: 0.6,
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingBudget: 0 }
+      }
+    })
+  });
+  if(!res.ok){
+    let detail = '';
+    try{ const j = await res.json(); detail = (j.error && j.error.message) || ''; }catch(e){}
+    if(res.status === 400 || res.status === 401 || res.status === 403)
+      throw new Error('chave recusada pelo Gemini' + (detail ? ' (' + detail + ')' : '') + '. Confira a chave ou troque-a.');
+    if(res.status === 429)
+      throw new Error('limite gratuito do Gemini atingido por agora. Tente em alguns minutos ou amanhã.');
+    throw new Error('erro ' + res.status + (detail ? ': ' + detail : ''));
+  }
+  const data = await res.json();
+  const cand = data.candidates && data.candidates[0];
+  const text = cand && cand.content && cand.content.parts
+    ? cand.content.parts.map(p => p.text || '').join('').trim()
+    : '';
+  if(!text){
+    const reason = cand && cand.finishReason ? ' (' + cand.finishReason + ')' : '';
+    throw new Error('a resposta veio vazia' + reason + '. Tente de novo.');
+  }
+  return text;
+}
+
+function setExplBody(html){ document.getElementById('explBody').innerHTML = html; }
+function setExplFoot(buttons){
+  const foot = document.getElementById('explFoot');
+  foot.innerHTML = '';
+  buttons.forEach(b => {
+    const el = document.createElement('button');
+    el.textContent = b.label;
+    if(b.primary) el.classList.add('primary');
+    el.addEventListener('click', b.onClick);
+    foot.appendChild(el);
+  });
+}
+
+function openExplModal(index){
+  explIndex = index;
+  document.getElementById('explTitle').textContent = `Frase ${index + 1} de ${segments.length}`;
+  document.getElementById('explModal').classList.add('show');
+}
+function closeExplModal(){
+  explIndex = -1;
+  document.getElementById('explModal').classList.remove('show');
+}
+
+function showExplText(index, text){
+  if(explIndex !== index) return;
+  setExplBody(escapeHtml(text));
+  setExplFoot([{ label: 'Gerar de novo', onClick: () => explainSentence(index, true) }]);
+}
+function showExplLoading(index){
+  if(explIndex !== index) return;
+  setExplBody('<span class="expl-muted">explicando a frase...</span>');
+  setExplFoot([]);
+}
+function showExplError(index, message){
+  if(explIndex !== index) return;
+  setExplBody('<span class="expl-err">Não consegui gerar a explicação: ' + escapeHtml(message) + '</span>');
+  setExplFoot([
+    { label: 'Trocar chave', onClick: () => showKeyForm(index) },
+    { label: 'Tentar de novo', primary: true, onClick: () => explainSentence(index, true) }
+  ]);
+}
+function showKeyForm(index){
+  if(explIndex !== index) return;
+  setExplBody(
+    '<div class="expl-key">' +
+      '<span class="field-label">Chave da API do Gemini</span>' +
+      '<input type="password" id="explKeyInput" placeholder="cole sua chave aqui" autocomplete="off">' +
+      '<div style="margin-top:8px;font-size:12px;color:var(--muted);">Pegue uma chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica guardada só neste navegador.</div>' +
+    '</div>'
+  );
+  setExplFoot([{ label: 'Salvar e explicar', primary: true, onClick: () => {
+    const v = (document.getElementById('explKeyInput').value || '').trim();
+    if(!v){ return; }
+    localDB.set(GEMINI_KEY_STORAGE, v);
+    explainSentence(index, true);
+  }}]);
+  setTimeout(() => { const i = document.getElementById('explKeyInput'); if(i) i.focus(); }, 50);
+}
+
+async function explainSentence(index, force){
+  if(!segments || !segments[index] || explBusy) return;
+  const key = currentKey;
+  openExplModal(index);
+
+  if(!force){
+    const cached = readExplCache(index);
+    if(cached){ showExplText(index, cached); return; }
+  }
+
+  const apiKey = (localDB.get(GEMINI_KEY_STORAGE) || '').trim();
+  if(!apiKey){ showKeyForm(index); return; }
+
+  explBusy = true;
+  showExplLoading(index);
+  try{
+    const text = await callGemini(segments[index].text, apiKey);
+    if(key === currentKey && segments && segments[index]) writeExplCache(index, text);
+    showExplText(index, text);
+  }catch(e){
+    showExplError(index, String(e.message || e));
+  }finally{
+    explBusy = false;
+  }
+}
+
+document.getElementById('explBtn').addEventListener('click', () => {
+  if(!segments) return;
+  explainSentence(currentBlock, false);
+});
+document.getElementById('explClose').addEventListener('click', closeExplModal);
+document.getElementById('explModal').addEventListener('click', (e) => {
+  if(e.target.id === 'explModal') closeExplModal();
+});
+
+/* =====================================================================
    NÚCLEO: SOURCE, PROGRESSO, ANOTAÇÕES, TEMPO
    ===================================================================== */
 function resetForNewSource(key){
@@ -1056,6 +1283,7 @@ function resetForNewSource(key){
   currentKey = key; savedStudySeconds = 0; sessionSeconds = 0; duration = 0;
   segments = null; transcriptRaw = ''; ptLines = [];
   setAutoStatus('');
+  closeExplModal();
   document.getElementById('statGlobal').style.display = 'none';
   document.getElementById('globalTotalBtn').style.display = 'inline';
   document.getElementById('globalTotalBtn').textContent = 'ver tempo total estudado';
@@ -1150,6 +1378,7 @@ function showUnitTimes(){
 
 function seekToBlock(index, play){
   flushCurrentNote(); flushStudyTime();
+  if(explIndex !== -1 && explIndex !== index) closeExplModal();
   currentBlock = Math.max(0, Math.min(index, totalBlocks - 1));
   blockRepeatCount = 0;
   visited.add(currentBlock);
@@ -1244,6 +1473,8 @@ function startLoopWatcher(){
    ===================================================================== */
 document.getElementById('nextBtn').addEventListener('click', () => seekToBlock(currentBlock + 1, true));
 document.getElementById('prevBtn').addEventListener('click', () => seekToBlock(currentBlock - 1, true));
+document.getElementById('sentPrevBtn').addEventListener('click', () => seekToBlock(currentBlock - 1, true));
+document.getElementById('sentNextBtn').addEventListener('click', () => seekToBlock(currentBlock + 1, true));
 document.getElementById('repeatBtn').addEventListener('click', () => seekToBlock(currentBlock, true));
 document.getElementById('playPauseBtn').addEventListener('click', () => {
   if(!engine) return;
@@ -1458,6 +1689,7 @@ document.addEventListener('keydown', (e) => {
   const tag = document.activeElement.tagName;
   if(tag === 'TEXTAREA' || tag === 'INPUT') return;
   if(readingOverlay.classList.contains('show')) return;
+  if(document.getElementById('explModal').classList.contains('show')) return;
   if(e.code === 'Space'){ e.preventDefault(); document.getElementById('playPauseBtn').click(); }
   if(e.code === 'ArrowRight') document.getElementById('nextBtn').click();
   if(e.code === 'ArrowLeft') document.getElementById('prevBtn').click();
