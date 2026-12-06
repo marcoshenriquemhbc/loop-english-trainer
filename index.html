@@ -1244,6 +1244,8 @@ Para cada frase em inglês que o aluno enviar, explique sempre nesta ordem:
 4. Se houver uma palavra nova importante, explique o significado sempre no contexto da frase, nunca a palavra isolada. Mencione variações comuns da palavra se forem úteis, como "storyteller" e "storytelling".
 5. Termine com uma pergunta leve, como "fez sentido?" ou "pegou a lógica?".
 
+Escreva entre aspas (") cada trecho em inglês que aparecer na explicação, incluindo os exemplos. Isso faz o áudio usar a voz certa.
+
 Regras que você nunca quebra:
 Nunca ensine gramática teórica: nada de gerúndio, particípio, subjuntivo ou regra de artigo. Você pode citar o nome gramatical de passagem, mas o foco é sempre o uso.
 Nunca ensine palavras isoladas. Sempre frases completas ou estruturas de frase.
@@ -1340,13 +1342,116 @@ function openExplModal(index){
 }
 function closeExplModal(){
   explIndex = -1;
+  stopSpeech();
   document.getElementById('explModal').classList.remove('show');
+}
+
+/* =====================================================================
+   ÁUDIO DA EXPLICAÇÃO
+   Dois motores: Gemini (voz mais natural, usa a chave) e navegador (voz embutida, sem custo).
+   Trechos entre aspas são lidos em inglês; o resto em português.
+   ===================================================================== */
+const TTS_MODELS = ['gemini-2.5-flash-preview-tts'];
+const TTS_VOICE = 'Kore';
+const FOREIGN_TAG = 'en-US';
+const FOREIGN_ALT = ['en-GB', 'en'];
+let ttsAudio = null;
+
+function stopSpeech(){
+  if(ttsAudio){ ttsAudio.pause(); ttsAudio = null; }
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+}
+function splitForSpeech(text){
+  return text.split(/(["“][^"”]*["”])/)
+    .filter(p => p && p.trim())
+    .map(p => ({ text: p.replace(/["“”]/g, ''), foreign: /^["“]/.test(p) }));
+}
+function speakBrowser(text){
+  stopSpeech();
+  if(!('speechSynthesis' in window)){
+    alert('Este navegador não tem voz embutida. Use "Ouvir (Gemini)".');
+    return;
+  }
+  const voices = speechSynthesis.getVoices();
+  const find = (tags) => {
+    for(const t of tags){
+      const v = voices.find(x => x.lang && x.lang.replace('_', '-').toLowerCase().startsWith(t.toLowerCase()));
+      if(v) return v;
+    }
+    return null;
+  };
+  const ptVoice = find(['pt-BR', 'pt']);
+  const foreignVoice = find([FOREIGN_TAG, ...FOREIGN_ALT]);
+  for(const p of splitForSpeech(text)){
+    const u = new SpeechSynthesisUtterance(p.text);
+    if(p.foreign){ u.lang = FOREIGN_TAG; if(foreignVoice) u.voice = foreignVoice; }
+    else { u.lang = 'pt-BR'; if(ptVoice) u.voice = ptVoice; }
+    u.rate = 1;
+    speechSynthesis.speak(u);
+  }
+}
+function base64ToBytes(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+/* o Gemini devolve áudio PCM puro; o navegador só toca WAV, então coloco o cabeçalho */
+function pcmToWav(bytes, rate){
+  const h = new ArrayBuffer(44), v = new DataView(h);
+  const put = (o, s) => { for(let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  put(0, 'RIFF'); v.setUint32(4, 36 + bytes.length, true); put(8, 'WAVE'); put(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  put(36, 'data'); v.setUint32(40, bytes.length, true);
+  return new Blob([h, bytes], { type: 'audio/wav' });
+}
+async function speakGemini(text){
+  stopSpeech();
+  const apiKey = (localDB.get(GEMINI_KEY_STORAGE) || '').trim();
+  if(!apiKey){ alert('Cole a chave do Gemini no app para usar esta voz.'); return; }
+  const spoken = text.replace(/["“”]/g, '');
+  let lastErr = null;
+  for(const model of TTS_MODELS){
+    try{
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: spoken }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } }
+          }
+        })
+      });
+      if(!res.ok){ const err = new Error('erro ' + res.status); err.status = res.status; throw err; }
+      const data = await res.json();
+      const cand = data.candidates && data.candidates[0];
+      const part = cand && cand.content && cand.content.parts ? cand.content.parts.find(p => p.inlineData) : null;
+      if(!part) throw new Error('a resposta não trouxe áudio');
+      const rate = parseInt(((part.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1] || '24000', 10);
+      ttsAudio = new Audio(URL.createObjectURL(pcmToWav(base64ToBytes(part.inlineData.data), rate)));
+      ttsAudio.play();
+      return;
+    }catch(e){
+      lastErr = e;
+      if(e.status !== 404) break;
+    }
+  }
+  alert('Não consegui gerar o áudio pelo Gemini: ' + (lastErr ? lastErr.message : 'erro desconhecido') + '\nTente "Ouvir (navegador)".');
 }
 
 function showExplText(index, text){
   if(explIndex !== index) return;
   setExplBody(escapeHtml(text));
-  setExplFoot([{ label: 'Gerar de novo', onClick: () => explainSentence(index, true) }]);
+  setExplFoot([
+    { label: 'Gerar de novo', onClick: () => explainSentence(index, true) },
+    { label: 'Ouvir (Gemini)', onClick: () => speakGemini(text) },
+    { label: 'Ouvir (navegador)', onClick: () => speakBrowser(text) },
+    { label: 'Parar', onClick: stopSpeech }
+  ]);
 }
 function showExplLoading(index){
   if(explIndex !== index) return;
