@@ -273,6 +273,25 @@
   .chip:hover{ border-color: var(--crimson); }
   .var-note{ font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; min-height: 18px; }
   .var-note.err{ color: #f4a6b4; }
+
+  /* ===== cronômetro de estudo ===== */
+  .tmr{ background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin-top: 16px; }
+  .tmr-main{ display:flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .tmr-display{ font-family:'JetBrains Mono', monospace; font-size: 40px; font-weight: 700; color: var(--text); line-height: 1; }
+  .tmr-display.done{ color: var(--crimson); }
+  .tmr-info{ font-family:'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .tmr-controls{ display:flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .tmr-row{ display:flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .tmr-btn{ font-family:'Oswald', sans-serif; font-size: 13px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 9px 14px; }
+  .tmr-btn:hover{ border-color: var(--crimson); }
+  .tmr-btn.on{ background: var(--crimson); border-color: var(--crimson); color: #fff; }
+  .tmr-btn.main{ background: var(--crimson); border-color: var(--crimson); color: #fff; min-width: 110px; }
+  .tmr-btn.main:hover{ filter: brightness(1.1); }
+  .tmr-input{ width: 86px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); padding: 9px 10px; border-radius: 4px; font-family:'JetBrains Mono', monospace; font-size: 14px; outline: none; }
+  .tmr-input:focus{ border-color: var(--crimson); }
+  .tmr-unit{ font-family:'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin-right: 4px; }
+  .tmr-alert{ margin-top: 12px; background: rgba(220,47,79,0.12); border: 1px solid var(--crimson-dim); color: var(--text); padding: 10px 12px; border-radius: 4px; font-size: 14px; }
+  .tmr-alert[hidden]{ display: none; }
 </style>
 </head>
 <body>
@@ -328,6 +347,33 @@
     <div class="input-row"><div><span class="field-label">Bloco (seg)</span><input type="number" id="blockSizeVideo" value="10" min="2" max="120" /></div></div>
     <button class="load-btn" id="loadVideoBtn">Carregar vídeo</button>
   </div>
+
+  <!-- ===== CRONÔMETRO ===== -->
+  <section class="tmr" id="timerBar">
+    <div class="tmr-main">
+      <div class="tmr-display" id="tmrDisplay">40:00</div>
+      <div class="tmr-info" id="tmrInfo">Contagem regressiva</div>
+    </div>
+    <div class="tmr-controls">
+      <div class="tmr-row">
+        <button class="tmr-btn" data-tmode="down">Regressiva</button>
+        <button class="tmr-btn" data-tmode="up">Crescente</button>
+      </div>
+      <div class="tmr-row" id="tmrMinutesWrap">
+        <input type="number" class="tmr-input" id="tmrMinutes" value="40" min="1" max="600">
+        <span class="tmr-unit">min</span>
+        <button class="tmr-btn" data-min="15">15</button>
+        <button class="tmr-btn" data-min="25">25</button>
+        <button class="tmr-btn" data-min="40">40</button>
+        <button class="tmr-btn" data-min="60">60</button>
+      </div>
+      <div class="tmr-row">
+        <button class="tmr-btn main" id="tmrStart">Iniciar</button>
+        <button class="tmr-btn" id="tmrReset">Zerar</button>
+      </div>
+    </div>
+    <div class="tmr-alert" id="tmrAlert" hidden>Tempo concluído. Hora de descansar.</div>
+  </section>
 
   <!-- ===== PLAYER ===== -->
   <div class="player-shell" id="playerShell">
@@ -1892,6 +1938,132 @@ renderVar();
 
 document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && pickerOpen) closePicker(); });
 refreshPickerLabels();
+
+/* =====================================================================
+   CRONÔMETRO DE ESTUDO
+   Conta pelo horário real (não por contagem de segundos), então não atrasa.
+   ===================================================================== */
+const tmrDisplay = document.getElementById('tmrDisplay');
+const tmrInfo = document.getElementById('tmrInfo');
+const tmrStartBtn = document.getElementById('tmrStart');
+const tmrMinWrap = document.getElementById('tmrMinutesWrap');
+const tmrMinInput = document.getElementById('tmrMinutes');
+const tmrAlertEl = document.getElementById('tmrAlert');
+let tmr = {
+  mode: localDB.get('timerMode') || 'down',
+  targetMin: parseInt(localDB.get('timerMin') || '40', 10) || 40,
+  acc: 0, startedAt: null, running: false, done: false
+};
+let tmrAC = null;
+tmrMinInput.value = tmr.targetMin;
+
+function tmrElapsed(){ return tmr.acc + (tmr.running ? Date.now() - tmr.startedAt : 0); }
+function tmrFmt(ms){
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const p = n => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
+}
+function tmrRender(){
+  const target = tmr.targetMin * 60000;
+  const el = tmrElapsed();
+  tmrDisplay.textContent = tmrFmt(tmr.mode === 'down' ? Math.max(0, target - el) : el);
+  tmrDisplay.classList.toggle('done', tmr.done);
+  tmrInfo.textContent = tmr.mode === 'down'
+    ? (tmr.running ? 'restando' : 'contagem regressiva')
+    : (tmr.running ? 'contando' : 'cronômetro crescente');
+  tmrStartBtn.textContent = tmr.running ? 'Pausar' : (el > 0 ? 'Continuar' : 'Iniciar');
+  document.querySelectorAll('[data-tmode]').forEach(b => b.classList.toggle('on', b.dataset.tmode === tmr.mode));
+  tmrMinWrap.style.display = tmr.mode === 'down' ? 'flex' : 'none';
+  document.querySelectorAll('[data-min]').forEach(b => b.classList.toggle('on', parseInt(b.dataset.min, 10) === tmr.targetMin));
+}
+function tmrUnlockAudio(){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    if(!tmrAC) tmrAC = new AC();
+    if(tmrAC.state === 'suspended') tmrAC.resume();
+  }catch(e){}
+}
+function tmrAlarm(){
+  try{
+    tmrUnlockAudio();
+    if(tmrAC){
+      const t0 = tmrAC.currentTime;
+      [0, 0.35, 0.7].forEach(d => {
+        const o = tmrAC.createOscillator(), g = tmrAC.createGain();
+        o.type = 'sine'; o.frequency.value = 880;
+        o.connect(g); g.connect(tmrAC.destination);
+        g.gain.setValueAtTime(0.0001, t0 + d);
+        g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.25);
+        o.start(t0 + d); o.stop(t0 + d + 0.27);
+      });
+    }
+  }catch(e){}
+  if(navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+  if('Notification' in window && Notification.permission === 'granted'){
+    try{ new Notification('Tempo de estudo concluído', { body: 'Seu cronômetro chegou ao fim.' }); }catch(e){}
+  }
+}
+function tmrFinish(){
+  tmr.acc = tmr.targetMin * 60000;
+  tmr.running = false; tmr.startedAt = null; tmr.done = true;
+  tmrAlertEl.hidden = false;
+  tmrRender();
+  tmrAlarm();
+}
+function tmrToggle(){
+  if(tmr.running){
+    tmr.acc = tmrElapsed(); tmr.running = false; tmr.startedAt = null;
+  } else {
+    if(tmr.done || (tmr.mode === 'down' && tmr.acc >= tmr.targetMin * 60000)){ tmr.acc = 0; tmr.done = false; }
+    tmrUnlockAudio();
+    if('Notification' in window && Notification.permission === 'default'){
+      Notification.requestPermission().catch(() => {});
+    }
+    tmr.startedAt = Date.now(); tmr.running = true;
+    tmrAlertEl.hidden = true;
+  }
+  tmrRender();
+}
+function tmrReset(){
+  tmr.acc = 0; tmr.running = false; tmr.startedAt = null; tmr.done = false;
+  tmrAlertEl.hidden = true;
+  tmrRender();
+}
+function tmrTick(){
+  if(!tmr.running) return;
+  if(tmr.mode === 'down' && tmrElapsed() >= tmr.targetMin * 60000){ tmrFinish(); return; }
+  tmrRender();
+}
+
+tmrStartBtn.addEventListener('click', tmrToggle);
+document.getElementById('tmrReset').addEventListener('click', tmrReset);
+document.querySelectorAll('[data-tmode]').forEach(b => {
+  b.addEventListener('click', () => {
+    tmr.mode = b.dataset.tmode;
+    localDB.set('timerMode', tmr.mode);
+    tmrReset();
+  });
+});
+document.querySelectorAll('[data-min]').forEach(b => {
+  b.addEventListener('click', () => {
+    tmr.targetMin = parseInt(b.dataset.min, 10);
+    tmrMinInput.value = tmr.targetMin;
+    localDB.set('timerMin', String(tmr.targetMin));
+    tmrRender();
+  });
+});
+tmrMinInput.addEventListener('change', () => {
+  const v = Math.max(1, Math.min(600, parseInt(tmrMinInput.value, 10) || 40));
+  tmr.targetMin = v;
+  tmrMinInput.value = v;
+  localDB.set('timerMin', String(v));
+  if(tmr.done) tmrReset(); else tmrRender();
+});
+setInterval(tmrTick, 250);
+tmrRender();
 
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement.tagName;
