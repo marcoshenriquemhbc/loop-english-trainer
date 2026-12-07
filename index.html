@@ -294,8 +294,7 @@
   .tmr-alert[hidden]{ display: none; }
 
   /* ===== indicador de velocidade atual ===== */
-  .rate-row{ display: flex; justify-content: flex-end; padding: 10px 16px 0; }
-  .rate-badge{ background: var(--surface-2); border: 1px solid var(--crimson-dim); border-radius: 4px; padding: 6px 10px; text-align: right; min-width: 96px; }
+  .rate-badge{ display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; border: 1px dashed var(--line); border-radius: 4px; background: transparent; min-width: 110px; cursor: default; user-select: none; }
   .rb-value{ font-family:'JetBrains Mono', monospace; font-size: 18px; font-weight: 700; color: var(--crimson); line-height: 1; }
   .rb-label{ font-family:'JetBrains Mono', monospace; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
 
@@ -428,6 +427,7 @@
       </div>
       <div class="sent-actions">
         <button class="expl-btn" id="explBtn"><span class="expl-dot"></span>Explicar esta frase</button>
+        <div class="rate-badge" id="rateBadge"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
       </div>
       <div class="sent-next"><span class="sn-tag">próxima</span><span id="sentNext"></span></div>
     </div>
@@ -441,9 +441,6 @@
       <div class="stat" style="justify-content:flex-end;"><button id="globalTotalBtn">ver tempo total estudado</button><span class="num" id="statGlobal" style="display:none;"></span></div>
     </div>
 
-    <div class="rate-row">
-      <div class="rate-badge" id="rateBadge"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
-    </div>
     <div class="controls">
       <button class="btn-secondary" id="prevBtn">◀ Anterior</button>
       <button class="btn-secondary" id="repeatBtn">↺ Repetir bloco</button>
