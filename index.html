@@ -292,6 +292,16 @@
   .tmr-unit{ font-family:'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin-right: 4px; }
   .tmr-alert{ margin-top: 12px; background: rgba(220,47,79,0.12); border: 1px solid var(--crimson-dim); color: var(--text); padding: 10px 12px; border-radius: 4px; font-size: 14px; }
   .tmr-alert[hidden]{ display: none; }
+
+  /* ===== indicador de velocidade atual ===== */
+  .sentence-card{ position: relative; }
+  .sentence-card .sent-label{ padding-right: 96px; }
+  .rate-badge{ position: absolute; top: 12px; right: 14px; background: var(--surface); border: 1px solid var(--crimson-dim); border-radius: 4px; padding: 6px 10px; text-align: right; min-width: 84px; }
+  .rb-value{ font-family:'JetBrains Mono', monospace; font-size: 18px; font-weight: 700; color: var(--crimson); line-height: 1; }
+  .rb-label{ font-family:'JetBrains Mono', monospace; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
+
+  /* ===== som de fundo ===== */
+  #bgVolume{ width: 120px; accent-color: var(--crimson); }
 </style>
 </head>
 <body>
@@ -371,6 +381,11 @@
         <button class="tmr-btn main" id="tmrStart">Iniciar</button>
         <button class="tmr-btn" id="tmrReset">Zerar</button>
       </div>
+      <div class="tmr-row">
+        <button class="tmr-btn" id="bgToggleBtn">Som de fundo: desligado</button>
+        <input type="range" id="bgVolume" min="0" max="1" step="0.05" value="0.25" aria-label="Volume do som de fundo">
+      </div>
+      <audio id="bgAudio" src="AUDIO%20BINAURAL%20ENGLISH.MP3" loop preload="none"></audio>
     </div>
     <div class="tmr-alert" id="tmrAlert" hidden>Tempo concluído. Hora de descansar.</div>
   </section>
@@ -403,6 +418,7 @@
     </div>
 
     <div class="sentence-card" id="sentenceCard">
+      <div class="rate-badge" id="rateBadge"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
       <div class="sent-label" id="sentLabel"></div>
       <div class="sent-nav">
         <button class="nav-arrow" id="sentPrevBtn" title="Frase anterior" aria-label="Frase anterior">◀</button>
@@ -1962,7 +1978,7 @@ function currentPassRate(){
   if(!variableOn || !variableRates.length) return currentRate;
   return variableRates[passIndex % variableRates.length];
 }
-function applyPassRate(){ if(engine) engine.setRate(currentPassRate()); }
+function applyPassRate(){ if(engine) engine.setRate(currentPassRate()); updateRateBadge(); }
 
 const speedRows = document.querySelectorAll('.speed-row');
 slotMode.appendChild(speedRows[0]);
@@ -2142,6 +2158,45 @@ function tmrTick(){
   if(tmr.mode === 'down' && tmrElapsed() >= tmr.targetMin * 60000){ tmrFinish(); return; }
   tmrRender();
 }
+
+/* ===== indicador de velocidade atual ===== */
+function updateRateBadge(){
+  const v = document.getElementById('rbValue');
+  if(!v) return;
+  v.textContent = currentPassRate() + 'x';
+  document.getElementById('rbLabel').textContent = variableOn
+    ? 'passagem ' + (passIndex + 1) + ' · variável'
+    : 'velocidade fixa';
+}
+/* a velocidade fixa é aplicada pelos botões do painel, que não passam por applyPassRate */
+document.querySelectorAll('.speed-btn[data-rate]').forEach(b => {
+  b.addEventListener('click', () => setTimeout(updateRateBadge, 0));
+});
+updateRateBadge();
+
+/* ===== som de fundo (binaural), arquivo em audio/binaural.mp3 ===== */
+const bgAudio = document.getElementById('bgAudio');
+const bgToggle = document.getElementById('bgToggleBtn');
+const bgVol = document.getElementById('bgVolume');
+bgAudio.volume = parseFloat(localDB.get('bgVol') || '0.25');
+bgVol.value = bgAudio.volume;
+function renderBg(){
+  bgToggle.textContent = bgAudio.paused ? 'Som de fundo: desligado' : 'Som de fundo: ligado';
+  bgToggle.classList.toggle('on', !bgAudio.paused);
+}
+bgToggle.addEventListener('click', () => {
+  if(!bgAudio.paused){ bgAudio.pause(); renderBg(); return; }
+  bgAudio.play().then(renderBg).catch(() => {
+    alert('Não consegui tocar o som de fundo. Confira se o arquivo AUDIO BINAURAL ENGLISH.MP3 está no repositório, na raiz do projeto.');
+  });
+});
+bgVol.addEventListener('input', () => {
+  bgAudio.volume = parseFloat(bgVol.value);
+  localDB.set('bgVol', bgVol.value);
+});
+bgAudio.addEventListener('play', renderBg);
+bgAudio.addEventListener('pause', renderBg);
+renderBg();
 
 tmrStartBtn.addEventListener('click', tmrToggle);
 document.getElementById('tmrReset').addEventListener('click', tmrReset);
