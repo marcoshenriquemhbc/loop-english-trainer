@@ -332,12 +332,18 @@
   #narrDoc::placeholder{ color: #aaa294; }
   .narr-doc-foot{ display:flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .narr-saved{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  [hidden]{ display: none !important; }
+  .wrap.music-view{ max-width: 820px; }
+  .mus-speed.on{ background: var(--crimson); border-color: var(--crimson); color: #fff; }
+  #musLyrics{ min-height: 220px; }
+  .mus-saved{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
 </style>
 </head>
 <body>
 <nav class="mode-nav">
   <button class="on" data-view="listen">Escuta</button>
   <button data-view="narr">Narração</button>
+  <button data-view="music">Música</button>
 </nav>
 <div class="wrap" id="viewListen">
   <div class="eyebrow">LOOP TRAINER</div>
@@ -422,7 +428,7 @@
       </div>
       <audio id="bgAudio" src="AUDIO%20BINAURAL%20ENGLISH.MP3" loop preload="none"></audio>
     </div>
-    <div class="tmr-alert" id="tmrAlert" hidden>Tempo concluído. Hora de descansar.</div>
+    <div class="tmr-alert" id="tmrAlert" hidden>Tempo concluído. Hora de descansar. <button class="tmr-btn main" id="tmrStopAlarm" hidden style="margin-left:10px;">Parar alarme</button></div>
   </section>
 
   <!-- ===== PLAYER ===== -->
@@ -635,6 +641,66 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- ===== MÚSICA ===== -->
+<div class="wrap music-view" id="viewMusic" hidden>
+  <div class="eyebrow">MÚSICA · LETRA</div>
+  <h1>MÚSI<span>CA</span>.</h1>
+  <div class="sub">Guarde músicas do YouTube, do Google Drive ou do seu computador. Ficam salvas neste navegador, prontas para ouvir e estudar a letra.</div>
+
+  <div class="narr-seg" style="margin-bottom:14px;">
+    <div class="input-row" style="margin:0;">
+      <div style="flex:1 1 280px;">
+        <span class="field-label">Link do YouTube ou do Google Drive</span>
+        <input type="text" id="musLink" placeholder="https://...">
+      </div>
+      <div style="flex:1 1 180px;">
+        <span class="field-label">Nome (opcional)</span>
+        <input type="text" id="musName" placeholder="ex.: Let it be">
+      </div>
+    </div>
+    <div class="row-btns" style="margin:0;">
+      <button class="load-btn" id="musAddLink">Adicionar link</button>
+      <button class="load-btn" style="background:var(--surface-2); border:1px solid var(--line);" id="musPickFile">Adicionar arquivo do computador</button>
+      <input type="file" id="musFile" accept="audio/*,video/*" class="hidden-input">
+    </div>
+    <div class="msg" id="musMsg"></div>
+  </div>
+
+  <div class="lib-box">
+    <div class="lib-head"><span class="field-label">Minhas músicas</span><span class="lib-count" id="musCount"></span></div>
+    <div class="lib-list" id="musList"></div>
+  </div>
+
+  <div class="narr-seg" id="musPlayer" hidden style="margin-top:16px;">
+    <div id="musNow" style="font-size:16px; font-weight:600; font-family:'Inter', sans-serif; color: var(--text);"></div>
+    <div id="musYtWrap" hidden><div class="narr-frame"><div id="mus-yt-mount"></div></div></div>
+    <div id="musAudioWrap" hidden><audio id="musAudio" controls style="width:100%;"></audio></div>
+    <div class="narr-row">
+      <button class="narr-btn" id="musBack">◀ 10s</button>
+      <button class="narr-btn main" id="musPlay">Tocar</button>
+      <button class="narr-btn" id="musFwd">10s ▶</button>
+      <button class="narr-btn on" id="musLoop">Repetir música: ligado</button>
+    </div>
+    <div class="narr-row">
+      <span class="field-label" style="margin:0 6px 0 0;">Velocidade</span>
+      <button class="narr-btn mus-speed" data-mrate="0.5">0.5x</button>
+      <button class="narr-btn mus-speed" data-mrate="0.75">0.75x</button>
+      <button class="narr-btn mus-speed on" data-mrate="1">1x</button>
+      <button class="narr-btn mus-speed" data-mrate="1.25">1.25x</button>
+      <button class="narr-btn mus-speed" data-mrate="1.5">1.5x</button>
+    </div>
+    <div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="field-label">Letra e anotações desta música</span>
+        <span class="mus-saved" id="musLyrSaved"></span>
+      </div>
+      <textarea id="musLyrics" style="margin-top:6px;" placeholder="Cole a letra aqui e escreva o que você quer estudar..."></textarea>
+    </div>
+  </div>
+
+  <div id="musicTimerSlot" style="margin-top:16px;"></div>
 </div>
 
 <!-- ===== MODO LEITURA ===== -->
@@ -2215,33 +2281,13 @@ function tmrUnlockAudio(){
     if(tmrAC.state === 'suspended') tmrAC.resume();
   }catch(e){}
 }
-function tmrAlarm(){
-  try{
-    tmrUnlockAudio();
-    if(tmrAC){
-      const t0 = tmrAC.currentTime;
-      [0, 0.35, 0.7].forEach(d => {
-        const o = tmrAC.createOscillator(), g = tmrAC.createGain();
-        o.type = 'sine'; o.frequency.value = 880;
-        o.connect(g); g.connect(tmrAC.destination);
-        g.gain.setValueAtTime(0.0001, t0 + d);
-        g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.25);
-        o.start(t0 + d); o.stop(t0 + d + 0.27);
-      });
-    }
-  }catch(e){}
-  if(navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
-  if('Notification' in window && Notification.permission === 'granted'){
-    try{ new Notification('Tempo de estudo concluído', { body: 'Seu cronômetro chegou ao fim.' }); }catch(e){}
-  }
-}
+
 function tmrFinish(){
   tmr.acc = tmr.targetMin * 60000;
   tmr.running = false; tmr.startedAt = null; tmr.done = true;
   tmrAlertEl.hidden = false;
   tmrRender();
-  tmrAlarm();
+  startAlarm();
 }
 function tmrToggle(){
   if(tmr.running){
@@ -2258,6 +2304,7 @@ function tmrToggle(){
   tmrRender();
 }
 function tmrReset(){
+  stopAlarm();
   tmr.acc = 0; tmr.running = false; tmr.startedAt = null; tmr.done = false;
   tmrAlertEl.hidden = true;
   tmrRender();
@@ -2278,7 +2325,9 @@ const narrTimerSlot = document.getElementById('narrTimerSlot');
 function showView(v){
   viewListen.hidden = v !== 'listen';
   viewNarr.hidden = v !== 'narr';
-  (v === 'listen' ? listenTimerSlot : narrTimerSlot).appendChild(document.getElementById('timerBar'));
+  document.getElementById('viewMusic').hidden = v !== 'music';
+  const slot = v === 'listen' ? listenTimerSlot : v === 'narr' ? narrTimerSlot : document.getElementById('musicTimerSlot');
+  slot.appendChild(document.getElementById('timerBar'));
   document.querySelectorAll('.mode-nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   localDB.set('view', v);
 }
@@ -2681,8 +2730,329 @@ function narrApplyCorrection(){
 }
 document.getElementById('narrCorrect').addEventListener('click', narrCorrect);
 
+/* =====================================================================
+   ALARME DO CRONÔMETRO: alto, repetido, para só quando você tocar em "Parar alarme"
+   ===================================================================== */
+let alarmTimer = null, alarmVib = null;
+function alarmBeep(){
+  if(!tmrAC) return;
+  const t0 = tmrAC.currentTime;
+  [0, 0.45, 0.9].forEach(d => {
+    const o = tmrAC.createOscillator(), g = tmrAC.createGain();
+    o.type = 'square'; o.frequency.value = 1000;   /* onda quadrada soa mais forte que a senoide */
+    o.connect(g); g.connect(tmrAC.destination);
+    g.gain.setValueAtTime(1, t0 + d);
+    g.gain.setValueAtTime(0, t0 + d + 0.3);
+    o.start(t0 + d); o.stop(t0 + d + 0.32);
+  });
+}
+function stopAlarmTimers(){
+  if(alarmTimer){ clearInterval(alarmTimer); alarmTimer = null; }
+  if(alarmVib){ clearInterval(alarmVib); alarmVib = null; }
+  if(navigator.vibrate) navigator.vibrate(0);
+}
+/* pausa a música, o vídeo e o som de fundo para o alarme se destacar */
+function pauseAllMedia(){
+  try{ if(engine) engine.pause(); }catch(e){}
+  try{ const n = nEngine(); if(n) n.pause(); }catch(e){}
+  try{ const m = musEngine(); if(m) m.pause(); }catch(e){}
+  try{ bgAudio.pause(); }catch(e){}
+}
+function startAlarm(){
+  tmrUnlockAudio();
+  pauseAllMedia();
+  stopAlarmTimers();
+  alarmBeep();
+  alarmTimer = setInterval(alarmBeep, 1500);
+  if(navigator.vibrate) alarmVib = setInterval(() => navigator.vibrate([500, 200, 500]), 1800);
+  document.getElementById('tmrStopAlarm').hidden = false;
+  if('Notification' in window && Notification.permission === 'granted'){
+    try{ new Notification('Tempo de estudo concluído', { body: 'Seu cronômetro chegou ao fim.', requireInteraction: true }); }catch(e){}
+  }
+}
+function stopAlarm(){
+  stopAlarmTimers();
+  document.getElementById('tmrStopAlarm').hidden = true;
+}
+document.getElementById('tmrStopAlarm').addEventListener('click', stopAlarm);
+
+/* =====================================================================
+   MÚSICA: links do YouTube e do Google Drive, e arquivos guardados no navegador (IndexedDB)
+   ===================================================================== */
+const musAudio = document.getElementById('musAudio');
+let musYt = null, musCur = null, musRate = 1, musLoop = true, musObjUrl = null;
+
+function musOpenDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('repete-music', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function musPutFile(id, blob){
+  const db = await musOpenDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('files', 'readwrite');
+    tx.objectStore('files').put(blob, id);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function musGetFile(id){
+  const db = await musOpenDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('files', 'readonly');
+    const rq = tx.objectStore('files').get(id);
+    rq.onsuccess = () => { db.close(); res(rq.result || null); };
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function musDelFile(id){
+  const db = await musOpenDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('files', 'readwrite');
+    tx.objectStore('files').delete(id);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+function musLib(){
+  try{ const a = JSON.parse(localDB.get('musLib') || '[]'); return Array.isArray(a) ? a : []; }
+  catch(e){ return []; }
+}
+function musSaveLib(a){ localDB.set('musLib', JSON.stringify(a)); }
+function musMsg(t){
+  const el = document.getElementById('musMsg');
+  el.textContent = t;
+  el.classList.add('show');
+}
+function musHideMsg(){ document.getElementById('musMsg').classList.remove('show'); }
+function driveIdOf(raw){
+  const m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+function musRenderList(){
+  const arr = musLib();
+  document.getElementById('musCount').textContent = arr.length ? arr.length + (arr.length === 1 ? ' música' : ' músicas') : '';
+  const list = document.getElementById('musList');
+  if(!arr.length){
+    list.innerHTML = '<div class="lib-empty">Nenhuma música salva ainda. Adicione um link do YouTube ou do Google Drive, ou um arquivo do seu computador.</div>';
+    return;
+  }
+  list.innerHTML = arr.map((it, i) => {
+    const thumb = it.kind === 'yt'
+      ? `<img class="lib-thumb" loading="lazy" alt="" src="https://i.ytimg.com/vi/${escapeHtml(it.ytId)}/mqdefault.jpg">`
+      : `<div class="lib-thumb" style="display:flex;align-items:center;justify-content:center;color:#888;font-size:11px;">${it.kind === 'drive' ? 'drive' : 'arquivo'}</div>`;
+    const origin = it.kind === 'yt' ? 'YouTube' : it.kind === 'drive' ? 'Google Drive' : 'guardado no navegador';
+    const active = musCur && musCur.id === it.id ? ' active' : '';
+    return `<div class="lib-item${active}">${thumb}
+      <div class="lib-info"><div class="lib-title">${escapeHtml(it.title)}</div><div class="lib-meta">${origin}</div></div>
+      <div class="lib-actions">
+        <button class="narr-btn" data-mact="open" data-i="${i}">Tocar</button>
+        <button class="narr-btn" data-mact="remove" data-i="${i}" title="Remover">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('musAddLink').addEventListener('click', async () => {
+  const raw = document.getElementById('musLink').value.trim();
+  const name = document.getElementById('musName').value.trim();
+  if(!raw){ musMsg('Cole um link primeiro.'); return; }
+  const arr = musLib();
+  const ytId = extractVideoId(raw);
+  if(ytId && /youtu/i.test(raw)){
+    if(arr.some(x => x.ytId === ytId)){ musMsg('Essa música já está na lista.'); return; }
+    const title = name || (await fetchTitle(ytId)) || ('YouTube ' + ytId);
+    arr.unshift({ id: 'y' + ytId, kind: 'yt', ytId, title, added: Date.now() });
+  } else {
+    const did = driveIdOf(raw);
+    if(did && /drive\.google/i.test(raw)){
+      if(arr.some(x => x.driveId === did)){ musMsg('Essa música já está na lista.'); return; }
+      arr.unshift({ id: 'd' + did, kind: 'drive', driveId: did, title: name || ('Google Drive ' + did.slice(0, 6)), added: Date.now() });
+    } else {
+      musMsg('Esse link não parece ser do YouTube nem do Google Drive. Para arquivos do seu computador, use o botão de arquivo.');
+      return;
+    }
+  }
+  musSaveLib(arr);
+  musRenderList();
+  document.getElementById('musLink').value = '';
+  document.getElementById('musName').value = '';
+  musHideMsg();
+});
+
+document.getElementById('musPickFile').addEventListener('click', () => document.getElementById('musFile').click());
+document.getElementById('musFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const id = 'f' + Date.now();
+  try{ await musPutFile(id, f); }
+  catch(err){ musMsg('Não consegui guardar o arquivo neste navegador: ' + (err.message || err)); return; }
+  const name = document.getElementById('musName').value.trim();
+  const arr = musLib();
+  arr.unshift({ id, kind: 'file', title: name || f.name.replace(/\.[^.]+$/, ''), fileName: f.name, added: Date.now() });
+  musSaveLib(arr);
+  musRenderList();
+  document.getElementById('musName').value = '';
+  musHideMsg();
+  e.target.value = '';
+});
+
+function musEngine(){
+  if(musCur && musCur.kind === 'yt'){
+    if(!musYt || !musYt.getPlayerState) return null;
+    return {
+      play: () => musYt.playVideo(),
+      pause: () => musYt.pauseVideo(),
+      seekTo: (s) => musYt.seekTo(s, true),
+      now: () => { try{ return musYt.getCurrentTime() || 0; }catch(e){ return 0; } },
+      dur: () => { try{ return musYt.getDuration() || 0; }catch(e){ return 0; } },
+      rate: (r) => { try{ musYt.setPlaybackRate(r); }catch(e){} },
+      playing: () => { try{ return musYt.getPlayerState() === YT.PlayerState.PLAYING; }catch(e){ return false; } }
+    };
+  }
+  if(musCur){
+    return {
+      play: () => { musAudio.play().catch(() => {}); },
+      pause: () => musAudio.pause(),
+      seekTo: (s) => { musAudio.currentTime = s; },
+      now: () => musAudio.currentTime || 0,
+      dur: () => musAudio.duration || 0,
+      rate: (r) => { musAudio.playbackRate = r; },
+      playing: () => !musAudio.paused
+    };
+  }
+  return null;
+}
+function musPauseAll(){
+  try{ musAudio.pause(); }catch(e){}
+  try{ if(musYt && musYt.pauseVideo) musYt.pauseVideo(); }catch(e){}
+}
+function musWaitYt(id, tries){
+  if(typeof YT !== 'undefined' && YT.Player){
+    musYt = new YT.Player('mus-yt-mount', {
+      videoId: id,
+      playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+      events: { onReady: () => { try{ musYt.setPlaybackRate(musRate); }catch(e){} } }
+    });
+    return;
+  }
+  if(tries > 40){ musMsg('O player do YouTube não carregou. Recarregue a página.'); return; }
+  setTimeout(() => musWaitYt(id, tries + 1), 250);
+}
+function musLoadYt(id){
+  musAudio.pause();
+  if(musYt && musYt.loadVideoById){ musYt.loadVideoById(id, 0); try{ musYt.setPlaybackRate(musRate); }catch(e){} return; }
+  musWaitYt(id, 0);
+}
+
+async function musOpen(it){
+  musPauseAll();
+  musCur = it;
+  musRenderList();
+  document.getElementById('musPlayer').hidden = false;
+  document.getElementById('musNow').textContent = it.title;
+  document.getElementById('musLyrics').value = localDB.get('musLyr:' + it.id) || '';
+  if(it.kind === 'yt'){
+    document.getElementById('musYtWrap').hidden = false;
+    document.getElementById('musAudioWrap').hidden = true;
+    musLoadYt(it.ytId);
+    return;
+  }
+  document.getElementById('musYtWrap').hidden = true;
+  document.getElementById('musAudioWrap').hidden = false;
+  let src;
+  if(it.kind === 'drive'){
+    src = 'https://drive.google.com/uc?export=download&id=' + it.driveId;
+  } else {
+    const blob = await musGetFile(it.id).catch(() => null);
+    if(!blob){ musMsg('Esse arquivo não está mais guardado neste navegador. Adicione de novo.'); return; }
+    if(musObjUrl) URL.revokeObjectURL(musObjUrl);
+    musObjUrl = URL.createObjectURL(blob);
+    src = musObjUrl;
+  }
+  musAudio.src = src;
+  musAudio.loop = musLoop;
+  musAudio.playbackRate = musRate;
+}
+musAudio.addEventListener('error', () => {
+  if(musCur && musCur.kind !== 'yt'){
+    musMsg('Não consegui tocar esse áudio. Se for do Google Drive, o arquivo precisa estar compartilhado como "Qualquer pessoa com o link" e não pode ser muito grande.');
+  }
+});
+
+document.getElementById('musList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-mact]');
+  if(!b) return;
+  const arr = musLib();
+  const i = parseInt(b.dataset.i, 10);
+  const it = arr[i];
+  if(!it) return;
+  if(b.dataset.mact === 'open'){ await musOpen(it); return; }
+  if(!confirm('Tirar "' + it.title + '" da lista? A letra e as anotações também saem.')) return;
+  if(it.kind === 'file') await musDelFile(it.id).catch(() => {});
+  localDB.del('musLyr:' + it.id);
+  arr.splice(i, 1);
+  musSaveLib(arr);
+  if(musCur && musCur.id === it.id){
+    musPauseAll();
+    musCur = null;
+    document.getElementById('musPlayer').hidden = true;
+  }
+  musRenderList();
+});
+
+document.getElementById('musPlay').addEventListener('click', () => {
+  const e = musEngine(); if(!e) return;
+  if(e.playing()) e.pause(); else e.play();
+});
+document.getElementById('musBack').addEventListener('click', () => { const e = musEngine(); if(e) e.seekTo(Math.max(0, e.now() - 10)); });
+document.getElementById('musFwd').addEventListener('click', () => {
+  const e = musEngine(); if(!e) return;
+  const d = e.dur();
+  e.seekTo(d ? Math.min(d, e.now() + 10) : e.now() + 10);
+});
+document.getElementById('musLoop').addEventListener('click', () => {
+  musLoop = !musLoop;
+  musAudio.loop = musLoop;
+  const b = document.getElementById('musLoop');
+  b.textContent = 'Repetir música: ' + (musLoop ? 'ligado' : 'desligado');
+  b.classList.toggle('on', musLoop);
+});
+document.querySelectorAll('.mus-speed').forEach(b => {
+  b.addEventListener('click', () => {
+    musRate = parseFloat(b.dataset.mrate);
+    document.querySelectorAll('.mus-speed').forEach(x => x.classList.toggle('on', x === b));
+    const e = musEngine(); if(e) e.rate(musRate);
+  });
+});
+let musLyrTimer = null;
+document.getElementById('musLyrics').addEventListener('input', (e) => {
+  if(!musCur) return;
+  localDB.set('musLyr:' + musCur.id, e.target.value);
+  const s = document.getElementById('musLyrSaved');
+  s.textContent = 'salvo';
+  clearTimeout(musLyrTimer);
+  musLyrTimer = setTimeout(() => { s.textContent = ''; }, 1200);
+});
+
+/* laço: vídeo do YouTube volta ao início no fim, quando a repetição está ligada */
+setInterval(() => {
+  const e = musEngine();
+  if(!e) return;
+  const playing = e.playing();
+  document.getElementById('musPlay').textContent = playing ? 'Pausar' : 'Tocar';
+  if(!playing || !musLoop || !musCur || musCur.kind !== 'yt') return;
+  const d = e.dur();
+  if(d && e.now() >= d - 0.4) e.seekTo(0);
+}, 200);
+
+musRenderList();
 narrRenderLib();
-showView(localDB.get('view') === 'narr' ? 'narr' : 'listen');
+showView(['narr', 'music'].includes(localDB.get('view')) ? localDB.get('view') : 'listen');
 
 /* ===== indicador de velocidade atual ===== */
 function updateRateBadge(){
