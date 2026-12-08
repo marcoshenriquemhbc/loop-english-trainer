@@ -27,7 +27,7 @@
   body{
     background: radial-gradient(ellipse at top, #141417 0%, #0a0a0b 55%);
     color: var(--text); font-family: 'Inter', sans-serif; min-height: 100vh;
-    display:flex; justify-content:center; padding: 32px 16px 60px;
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding: 32px 16px 60px;
     padding-top: calc(32px + env(safe-area-inset-top));
     padding-bottom: calc(60px + env(safe-area-inset-bottom));
   }
@@ -300,10 +300,46 @@
 
   /* ===== som de fundo ===== */
   #bgVolume{ width: 120px; accent-color: var(--crimson); }
+
+  /* ===== barra de entrada: Escuta / Narração ===== */
+  .mode-nav{ width: 100%; max-width: 1240px; display: flex; gap: 4px; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px; }
+  .mode-nav button{ font-family:'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; background: transparent; color: var(--muted); border: none; padding: 10px 16px; border-radius: 3px; }
+  .mode-nav button.on{ background: var(--crimson); color: #fff; }
+
+  /* ===== narração: vídeo à esquerda, caderno à direita ===== */
+  .wrap.narr-view{ max-width: 1240px; }
+  .narr-split{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; align-items: stretch; }
+  .narr-split[hidden]{ display: none; }
+  @media (max-width: 820px){ .narr-split{ grid-template-columns: 1fr; } }
+  .narr-left, .narr-right{ min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .narr-frame{ position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 6px; overflow: hidden; }
+  #narr-yt-mount, #narrVideo{ width: 100%; height: 100%; display: block; }
+  .narr-seg{ background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .narr-row{ display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .narr-time{ display: flex; gap: 6px; align-items: center; }
+  .narr-time input{ width: 110px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); padding: 9px 10px; border-radius: 4px; font-family:'JetBrains Mono', monospace; font-size: 14px; outline: none; }
+  .narr-time input:focus{ border-color: var(--crimson); }
+  .narr-mini{ background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); padding: 8px 10px; font-size: 10px; }
+  .narr-mini:hover{ border-color: var(--crimson); }
+  .narr-btn{ background: var(--surface-2); color: var(--text); border: 1px solid var(--line); padding: 10px 14px; font-size: 13px; }
+  .narr-btn:hover{ border-color: var(--crimson); }
+  .narr-btn.main, .narr-btn.on{ background: var(--crimson); border-color: var(--crimson); color: #fff; }
+  .narr-status{ font-family:'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); }
+  .narr-timer-slot .tmr{ margin-top: 0; }
+  .narr-doc{ flex: 1; display: flex; flex-direction: column; background: #fbfaf7; color: #1f1d1a; border-radius: 6px; padding: 16px 18px; min-height: 360px; }
+  .narr-doc-head{ display:flex; justify-content: space-between; color: #7a7468; font-family:'JetBrains Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 10px; }
+  #narrDoc{ flex: 1; width: 100%; min-height: 320px; background: transparent; border: none; outline: none; resize: vertical; color: #1f1d1a; font-family: Georgia, 'Times New Roman', serif; font-size: 18px; line-height: 1.7; }
+  #narrDoc::placeholder{ color: #aaa294; }
+  .narr-doc-foot{ display:flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .narr-saved{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<nav class="mode-nav">
+  <button class="on" data-view="listen">Escuta</button>
+  <button data-view="narr">Narração</button>
+</nav>
+<div class="wrap" id="viewListen">
   <div class="eyebrow">LOOP TRAINER</div>
   <h1>REPE<span>TE</span>.</h1>
   <div class="sub">Cole um link, ou suba um áudio/vídeo do aparelho. Toca em blocos fixos, em loop, até você mandar avançar — ou, com a transcrição, frase a frase para shadowing.</div>
@@ -356,6 +392,7 @@
     <button class="load-btn" id="loadVideoBtn">Carregar vídeo</button>
   </div>
 
+  <div id="listenTimerSlot"></div>
   <!-- ===== CRONÔMETRO ===== -->
   <section class="tmr" id="timerBar">
     <div class="tmr-main">
@@ -523,6 +560,80 @@
     </div>
 
     <div class="hint">Atalhos: <kbd>espaço</kbd> play/pause · <kbd>→</kbd> próximo · <kbd>←</kbd> anterior · <kbd>R</kbd> repetir bloco · <kbd>A</kbd> modo áudio</div>
+  </div>
+</div>
+
+<!-- ===== NARRAÇÃO ===== -->
+<div class="wrap narr-view" id="viewNarr" hidden>
+  <div class="eyebrow">NARRAÇÃO · PRODUÇÃO</div>
+  <h1>NARR<span>ATE</span>.</h1>
+  <div class="sub">Assista ao trecho, pare e descreva o que está acontecendo no caderno ao lado. Aceita vídeo do YouTube, link direto de arquivo (.mp4 ou .webm) ou arquivo do seu aparelho.</div>
+
+  <div class="input-row">
+    <div style="flex:1 1 280px;">
+      <span class="field-label">Link do vídeo</span>
+      <input type="text" id="narrUrl" placeholder="YouTube ou link direto para um .mp4">
+    </div>
+    <div style="align-self:flex-end; display:flex; gap:8px;"><button class="load-btn" id="narrLoadUrl">Carregar</button><button class="load-btn" id="narrSaveLib" style="background:var(--surface-2); border:1px solid var(--line);">☆ Salvar</button></div>
+  </div>
+  <div class="row-btns">
+    <button class="load-btn" style="background:var(--surface-2); border:1px solid var(--line);" id="narrPickFile">Escolher arquivo do aparelho</button>
+    <input type="file" id="narrFile" accept="video/*" class="hidden-input">
+  </div>
+  <div class="msg" id="narrMsg"></div>
+
+  <div class="lib-box" id="narrLibBox">
+    <div class="lib-head"><span class="field-label">Vídeos de narração salvos</span><span class="lib-count" id="narrLibCount"></span></div>
+    <div class="lib-list" id="narrLibList"></div>
+  </div>
+
+  <div class="narr-split" id="narrSplit" hidden>
+    <div class="narr-left">
+      <div class="narr-frame">
+        <div id="narr-yt-mount"></div>
+        <video id="narrVideo" playsinline style="display:none;"></video>
+      </div>
+      <div class="narr-seg">
+        <div class="narr-row">
+          <div>
+            <span class="field-label">Início do trecho</span>
+            <div class="narr-time"><input type="text" id="narrStart" value="00:00"><button class="narr-mini" id="narrStartNow">usar atual</button></div>
+          </div>
+          <div>
+            <span class="field-label">Fim do trecho</span>
+            <div class="narr-time"><input type="text" id="narrEnd" value="00:30"><button class="narr-mini" id="narrEndNow">usar atual</button></div>
+          </div>
+        </div>
+        <div class="narr-status" id="narrStatus"></div>
+        <div class="narr-row">
+          <button class="narr-btn" id="narrBack">◀ 5s</button>
+          <button class="narr-btn main" id="narrPlay">Tocar trecho</button>
+          <button class="narr-btn" id="narrFwd">5s ▶</button>
+          <button class="narr-btn" id="narrGoStart">ir ao início</button>
+        </div>
+        <div class="narr-row">
+          <button class="narr-btn on" id="narrLoop">Repetir trecho: ligado</button>
+          <button class="narr-btn speed" data-nrate="0.5">0.5x</button>
+          <button class="narr-btn speed" data-nrate="0.75">0.75x</button>
+          <button class="narr-btn speed on" data-nrate="1">1x</button>
+          <button class="narr-btn speed" data-nrate="1.25">1.25x</button>
+          <button class="narr-btn speed" data-nrate="1.5">1.5x</button>
+        </div>
+        <div class="narr-timer-slot" id="narrTimerSlot"></div>
+      </div>
+    </div>
+    <div class="narr-right">
+      <div class="narr-doc">
+        <div class="narr-doc-head"><span>Narração</span><span id="narrCount">0 palavras</span></div>
+        <textarea id="narrDoc" placeholder="Descreva o que está acontecendo no trecho..."></textarea>
+      </div>
+      <div class="narr-doc-foot">
+        <button class="narr-btn main" id="narrCorrect">Corrigir frase</button>
+        <button class="narr-btn" id="narrCopy">Copiar</button>
+        <button class="narr-btn" id="narrDownload">Baixar .txt</button>
+        <span class="narr-saved" id="narrSaved"></span>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -2157,6 +2268,422 @@ function tmrTick(){
   tmrRender();
 }
 
+/* =====================================================================
+   TROCA DE TELA: Escuta / Narração (o cronômetro e o som acompanham a tela ativa)
+   ===================================================================== */
+const viewListen = document.getElementById('viewListen');
+const viewNarr = document.getElementById('viewNarr');
+const listenTimerSlot = document.getElementById('listenTimerSlot');
+const narrTimerSlot = document.getElementById('narrTimerSlot');
+function showView(v){
+  viewListen.hidden = v !== 'listen';
+  viewNarr.hidden = v !== 'narr';
+  (v === 'listen' ? listenTimerSlot : narrTimerSlot).appendChild(document.getElementById('timerBar'));
+  document.querySelectorAll('.mode-nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  localDB.set('view', v);
+}
+document.querySelectorAll('.mode-nav button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+/* =====================================================================
+   NARRAÇÃO: vídeo com trecho em repetição, ao lado do caderno
+   ===================================================================== */
+let nKind = null;          // 'yt' ou 'video'
+let nYt = null;            // player do YouTube (separado do player de Escuta)
+let nSource = null;        // chave do caderno: yt:ID, url:... ou file:...
+let nRate = 1;
+let nCurrent = null;       // o vídeo carregado agora: {key, kind, src, name}
+let nPendingSeg = null;    // trecho salvo a aplicar quando o vídeo abrir
+let nSegStart = 0, nSegEnd = 30, nLoop = true;
+const nVideo = document.getElementById('narrVideo');
+const nYtMount = document.getElementById('narr-yt-mount');
+const nSplit = document.getElementById('narrSplit');
+const nDoc = document.getElementById('narrDoc');
+
+function nMsg(text){
+  const el = document.getElementById('narrMsg');
+  el.textContent = text;
+  el.classList.add('show');
+}
+function nParse(s){
+  const p = String(s).trim().split(':').map(Number);
+  if(!p.length || p.some(isNaN)) return NaN;
+  return p.reduce((a, x) => a * 60 + x, 0);
+}
+function nEngine(){
+  if(nKind === 'yt' && nYt){
+    return {
+      play: () => nYt.playVideo(),
+      pause: () => nYt.pauseVideo(),
+      seekTo: (s) => nYt.seekTo(s, true),
+      now: () => { try{ return nYt.getCurrentTime() || 0; }catch(e){ return 0; } },
+      dur: () => { try{ return nYt.getDuration() || 0; }catch(e){ return 0; } },
+      rate: (r) => { try{ nYt.setPlaybackRate(r); }catch(e){} },
+      playing: () => { try{ return nYt.getPlayerState() === YT.PlayerState.PLAYING; }catch(e){ return false; } }
+    };
+  }
+  if(nKind === 'video'){
+    return {
+      play: () => nVideo.play(),
+      pause: () => nVideo.pause(),
+      seekTo: (s) => { nVideo.currentTime = s; },
+      now: () => nVideo.currentTime || 0,
+      dur: () => nVideo.duration || 0,
+      rate: (r) => { nVideo.playbackRate = r; },
+      playing: () => !nVideo.paused
+    };
+  }
+  return null;
+}
+function nDurationNow(){ const e = nEngine(); return e ? e.dur() : 0; }
+function nRenderSeg(){
+  document.getElementById('narrStart').value = fmt(nSegStart);
+  document.getElementById('narrEnd').value = fmt(nSegEnd);
+  document.getElementById('narrStatus').textContent = `trecho ${fmt(nSegStart)} → ${fmt(nSegEnd)} · ${Math.round(nSegEnd - nSegStart)} s`;
+  const lb = document.getElementById('narrLoop');
+  lb.textContent = 'Repetir trecho: ' + (nLoop ? 'ligado' : 'desligado');
+  lb.classList.toggle('on', nLoop);
+}
+function nCount(){
+  const t = nDoc.value.trim();
+  const w = t ? t.split(/\s+/).length : 0;
+  document.getElementById('narrCount').textContent = w + (w === 1 ? ' palavra' : ' palavras');
+}
+function nShowPlayer(){
+  hideMsg('narrMsg');
+  nSplit.hidden = false;
+  const dur = nDurationNow();
+  nSegStart = 0;
+  nSegEnd = dur ? Math.min(30, dur) : 30;
+  if(nPendingSeg){ nSegStart = nPendingSeg.start; nSegEnd = nPendingSeg.end; nPendingSeg = null; }
+  nDoc.value = localDB.get('narrDoc:' + nSource) || '';
+  nCount();
+  const e = nEngine();
+  e.seekTo(0);
+  e.rate(nRate);
+  nRenderSeg();
+}
+function nAfterYt(){
+  let tries = 0;
+  const iv = setInterval(() => {
+    tries++;
+    if(nDurationNow() > 0){ clearInterval(iv); nShowPlayer(); }
+    else if(tries > 40){ clearInterval(iv); nMsg('Este vídeo não carregou. Pode ser incorporação desativada pelo dono.'); }
+  }, 250);
+}
+function nWaitYt(id, tries){
+  if(typeof YT !== 'undefined' && YT.Player){
+    nYt = new YT.Player('narr-yt-mount', { videoId: id, playerVars: { playsinline: 1, rel: 0, modestbranding: 1 } });
+    nAfterYt();
+    return;
+  }
+  if(tries > 40){ nMsg('O player do YouTube não carregou. Recarregue a página.'); return; }
+  setTimeout(() => nWaitYt(id, tries + 1), 250);
+}
+function nLoadYoutube(id){
+  try{ nVideo.pause(); }catch(e){}
+  nVideo.style.display = 'none';
+  nYtMount.style.display = 'block';
+  nKind = 'yt';
+  nSource = 'yt:' + id;
+  nCurrent = { key: nSource, kind: 'yt', src: 'https://www.youtube.com/watch?v=' + id };
+  if(nYt && nYt.loadVideoById){ nYt.loadVideoById(id, 0); nAfterYt(); }
+  else nWaitYt(id, 0);
+}
+function nLoadFile(src, key){
+  try{ if(nYt && nYt.pauseVideo) nYt.pauseVideo(); }catch(e){}
+  nKind = 'video';
+  nSource = key;
+  const isFile = key.startsWith('file:');
+  nCurrent = { key, kind: isFile ? 'file' : 'url', src: isFile ? null : src, name: isFile ? key.slice(5) : '' };
+  nYtMount.style.display = 'none';
+  nVideo.style.display = 'block';
+  nVideo.onloadedmetadata = () => nShowPlayer();
+  nVideo.onerror = () => nMsg('Não consegui tocar esse link. Ele precisa ser o endereço direto do arquivo de vídeo (.mp4 ou .webm), e o servidor precisa permitir o acesso.');
+  nVideo.src = src;
+  nVideo.load();
+}
+function nToggle(){
+  const e = nEngine();
+  if(!e) return;
+  if(e.playing()){ e.pause(); return; }
+  const t = e.now();
+  if(t < nSegStart || t >= nSegEnd) e.seekTo(nSegStart);
+  e.rate(nRate);
+  e.play();
+}
+
+document.getElementById('narrLoadUrl').addEventListener('click', () => {
+  hideMsg('narrMsg');
+  const raw = document.getElementById('narrUrl').value.trim();
+  if(!raw){ nMsg('Cole um link primeiro.'); return; }
+  const id = extractVideoId(raw);
+  if(id && /youtu/i.test(raw)){ nLoadYoutube(id); return; }
+  if(/^https?:\/\//i.test(raw)){ nLoadFile(raw, 'url:' + raw); return; }
+  nMsg('Esse link não parece válido. Use um endereço completo que começa com https://');
+});
+document.getElementById('narrPickFile').addEventListener('click', () => document.getElementById('narrFile').click());
+document.getElementById('narrFile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if(!f) return;
+  nLoadFile(URL.createObjectURL(f), 'file:' + safeName(f));
+});
+
+/* trecho: início e fim */
+document.getElementById('narrStart').addEventListener('change', (e) => {
+  const v = nParse(e.target.value);
+  if(!isNaN(v) && v < nSegEnd) nSegStart = v;
+  nRenderSeg();
+});
+document.getElementById('narrEnd').addEventListener('change', (e) => {
+  const v = nParse(e.target.value);
+  if(!isNaN(v) && v > nSegStart) nSegEnd = v;
+  nRenderSeg();
+});
+document.getElementById('narrStartNow').addEventListener('click', () => {
+  const e = nEngine(); if(!e) return;
+  const t = e.now();
+  nSegStart = t;
+  if(nSegEnd <= t) nSegEnd = t + 30;
+  nRenderSeg();
+});
+document.getElementById('narrEndNow').addEventListener('click', () => {
+  const e = nEngine(); if(!e) return;
+  const t = e.now();
+  nSegEnd = t;
+  if(nSegStart >= t) nSegStart = Math.max(0, t - 30);
+  nRenderSeg();
+});
+
+/* controles */
+document.getElementById('narrPlay').addEventListener('click', nToggle);
+document.getElementById('narrBack').addEventListener('click', () => { const e = nEngine(); if(e) e.seekTo(Math.max(0, e.now() - 5)); });
+document.getElementById('narrFwd').addEventListener('click', () => {
+  const e = nEngine(); if(!e) return;
+  const d = e.dur();
+  e.seekTo(d ? Math.min(d, e.now() + 5) : e.now() + 5);
+});
+document.getElementById('narrGoStart').addEventListener('click', () => { const e = nEngine(); if(e) e.seekTo(nSegStart); });
+document.getElementById('narrLoop').addEventListener('click', () => { nLoop = !nLoop; nRenderSeg(); });
+document.querySelectorAll('.narr-btn.speed').forEach(b => {
+  b.addEventListener('click', () => {
+    nRate = parseFloat(b.dataset.nrate);
+    document.querySelectorAll('.narr-btn.speed').forEach(x => x.classList.toggle('on', x === b));
+    const e = nEngine(); if(e) e.rate(nRate);
+  });
+});
+
+/* laço do trecho: volta ao início quando chega ao fim */
+setInterval(() => {
+  const e = nEngine();
+  if(!e) return;
+  const playing = e.playing();
+  document.getElementById('narrPlay').textContent = playing ? 'Pausar' : 'Tocar trecho';
+  if(!playing) return;
+  if(e.now() >= nSegEnd - 0.1){
+    if(nLoop) e.seekTo(nSegStart);
+    else e.pause();
+  }
+}, 150);
+
+/* caderno: salva a cada tecla, sem perder texto */
+nDoc.addEventListener('input', () => {
+  if(nSource) localDB.set('narrDoc:' + nSource, nDoc.value);
+  nCount();
+});
+function narrSaved(msg){
+  const el = document.getElementById('narrSaved');
+  el.textContent = msg;
+  setTimeout(() => { if(el.textContent === msg) el.textContent = ''; }, 1500);
+}
+document.getElementById('narrCopy').addEventListener('click', () => {
+  navigator.clipboard.writeText(nDoc.value)
+    .then(() => narrSaved('copiado'))
+    .catch(() => alert('Não consegui copiar. Selecione o texto e use Ctrl+C.'));
+});
+document.getElementById('narrDownload').addEventListener('click', () => {
+  const blob = new Blob([nDoc.value], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'narracao-' + new Date().toISOString().slice(0, 10) + '.txt';
+  a.click();
+});
+
+/* ----- biblioteca de vídeos de narração ----- */
+function nLib(){
+  try{ const a = JSON.parse(localDB.get('narrLib') || '[]'); return Array.isArray(a) ? a : []; }
+  catch(e){ return []; }
+}
+function nSaveLib(arr){ localDB.set('narrLib', JSON.stringify(arr)); }
+function narrRenderLib(){
+  const arr = nLib();
+  document.getElementById('narrLibCount').textContent = arr.length ? arr.length + (arr.length === 1 ? ' vídeo' : ' vídeos') : '';
+  const list = document.getElementById('narrLibList');
+  if(!arr.length){
+    list.innerHTML = '<div class="lib-empty">Nenhum vídeo salvo ainda. Carregue um vídeo e toque em "Salvar".</div>';
+    return;
+  }
+  list.innerHTML = arr.map((it, i) => {
+    const thumb = it.kind === 'yt'
+      ? `<img class="lib-thumb" loading="lazy" alt="" src="https://i.ytimg.com/vi/${escapeHtml(it.key.slice(3))}/mqdefault.jpg">`
+      : `<div class="lib-thumb" style="display:flex;align-items:center;justify-content:center;color:#888;font-size:11px;">${it.kind === 'file' ? 'arquivo' : 'link'}</div>`;
+    const title = it.title || it.name || it.src || it.key;
+    const note = it.kind === 'file' ? ' · escolha o mesmo arquivo ao abrir' : '';
+    return `<div class="lib-item" data-i="${i}">${thumb}
+      <div class="lib-info">
+        <div class="lib-title">${escapeHtml(title)}</div>
+        <div class="lib-meta">trecho ${fmt(it.start)} → ${fmt(it.end)}${note}</div>
+      </div>
+      <div class="lib-actions">
+        <button class="narr-btn" data-act="open" data-i="${i}">Abrir</button>
+        <button class="narr-btn" data-act="remove" data-i="${i}" title="Remover">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function narrOpenItem(it){
+  nPendingSeg = { start: it.start, end: it.end };
+  if(it.kind === 'yt') nLoadYoutube(it.key.slice(3));
+  else if(it.kind === 'url') nLoadFile(it.src, it.key);
+  else { nMsg('Escolha o mesmo arquivo para continuar.'); document.getElementById('narrFile').click(); }
+}
+document.getElementById('narrLibList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if(!b) return;
+  const arr = nLib();
+  const i = parseInt(b.dataset.i, 10);
+  const it = arr[i];
+  if(!it) return;
+  if(b.dataset.act === 'open') narrOpenItem(it);
+  else if(b.dataset.act === 'remove'){
+    if(!confirm('Tirar este vídeo da biblioteca? O caderno com o seu texto continua guardado.')) return;
+    arr.splice(i, 1);
+    nSaveLib(arr);
+    narrRenderLib();
+  }
+});
+document.getElementById('narrSaveLib').addEventListener('click', async () => {
+  if(!nCurrent){ nMsg('Carregue um vídeo antes de salvar.'); return; }
+  const arr = nLib();
+  let it = arr.find(x => x.key === nCurrent.key);
+  if(!it){
+    it = { key: nCurrent.key, kind: nCurrent.kind, src: nCurrent.src, name: nCurrent.name || '', title: '', start: 0, end: 30, added: Date.now() };
+    arr.unshift(it);
+  }
+  it.start = nSegStart;
+  it.end = nSegEnd;
+  if(it.kind === 'yt' && !it.title){
+    const t = await fetchTitle(it.key.slice(3));
+    if(t) it.title = t;
+  }
+  nSaveLib(arr);
+  narrRenderLib();
+  narrSaved('salvo na biblioteca');
+});
+
+/* ----- correção da frase: a IA devolve só a versão natural, sem explicação ----- */
+const CORR_SYSTEM = `You are a native English speaker helping a Brazilian student practice spoken English. The student wrote one English sentence describing a scene. Return ONLY the corrected sentence, in natural spoken English, the way a native speaker would say it. Keep the original meaning and stay as close as possible to the student's words. No explanation, no quotes, no markdown, no extra lines. If the sentence is already natural, return it unchanged.`;
+
+async function geminiText(system, prompt, apiKey){
+  let lastErr = null;
+  for(const model of GEMINI_MODELS){
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    try{
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 300 }
+        })
+      });
+      if(!res.ok){
+        let msg = 'erro ' + res.status;
+        if(res.status === 400 || res.status === 401 || res.status === 403) msg = 'chave recusada pelo Gemini. Confira a chave.';
+        if(res.status === 429) msg = 'limite gratuito do Gemini atingido por agora. Tente em alguns minutos.';
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+      const data = await res.json();
+      const cand = data.candidates && data.candidates[0];
+      const text = cand && cand.content && cand.content.parts ? cand.content.parts.map(p => p.text || '').join('').trim() : '';
+      if(!text) throw new Error('a resposta veio vazia. Tente de novo.');
+      return text;
+    }catch(e){
+      lastErr = e;
+      if(e.status !== 404) throw e;
+    }
+  }
+  throw lastErr;
+}
+
+/* frase em volta do cursor (ou o trecho selecionado) */
+function trimBounds(v, s, e){
+  let a = s, b = e;
+  while(a < b && /\s/.test(v[a])) a++;
+  while(b > a && /\s/.test(v[b - 1])) b--;
+  return { s: a, e: b, text: v.slice(a, b) };
+}
+function getSentenceAtCaret(){
+  const ta = nDoc;
+  const v = ta.value;
+  if(ta.selectionStart !== ta.selectionEnd) return trimBounds(v, ta.selectionStart, ta.selectionEnd);
+  const pos = ta.selectionStart;
+  const isB = (c) => /[.!?\n]/.test(c);
+  let b = pos - 1;
+  if(b >= 0 && isB(v[b])) b--;
+  while(b >= 0 && !isB(v[b])) b--;
+  let f = pos;
+  if(!(pos > 0 && isB(v[pos - 1]))){
+    while(f < v.length && !isB(v[f])) f++;
+    if(f < v.length) f++;
+  }
+  return trimBounds(v, b + 1, f);
+}
+
+let corrTarget = null;
+async function narrCorrect(){
+  const sel = getSentenceAtCaret();
+  if(!sel.text){ alert('Escreva uma frase no caderno primeiro. Depois coloque o cursor no fim dela e toque em "Corrigir frase".'); return; }
+  let apiKey = (localDB.get(GEMINI_KEY_STORAGE) || '').trim();
+  if(!apiKey){
+    apiKey = (prompt('Cole sua chave do Gemini (fica guardada só neste navegador):') || '').trim();
+    if(!apiKey) return;
+    localDB.set(GEMINI_KEY_STORAGE, apiKey);
+  }
+  corrTarget = sel;
+  document.getElementById('explTitle').textContent = 'Correção';
+  document.getElementById('explModal').classList.add('show');
+  setExplBody('<span class="expl-muted">corrigindo a frase...</span>');
+  setExplFoot([]);
+  try{
+    const out = await geminiText(CORR_SYSTEM, 'Sentence: "' + sel.text + '"', apiKey);
+    const clean = out.replace(/^["“'\s]+|["”'\s]+$/g, '');
+    corrTarget.corrected = clean;
+    setExplBody('<span class="expl-muted">Sua frase:</span>\n' + escapeHtml(sel.text) + '\n\n<span class="expl-muted">Versão natural:</span>\n' + escapeHtml(clean));
+    setExplFoot([
+      { label: 'Usar esta versão', primary: true, onClick: narrApplyCorrection },
+      { label: 'Fechar', onClick: closeExplModal }
+    ]);
+  }catch(e){
+    setExplBody('<span class="expl-err">Não consegui corrigir: ' + escapeHtml(String(e.message || e)) + '</span>');
+    setExplFoot([{ label: 'Fechar', onClick: closeExplModal }]);
+  }
+}
+function narrApplyCorrection(){
+  if(!corrTarget || !corrTarget.corrected) return;
+  const v = nDoc.value;
+  nDoc.value = v.slice(0, corrTarget.s) + corrTarget.corrected + v.slice(corrTarget.e);
+  if(nSource) localDB.set('narrDoc:' + nSource, nDoc.value);
+  nCount();
+  closeExplModal();
+}
+document.getElementById('narrCorrect').addEventListener('click', narrCorrect);
+
+narrRenderLib();
+showView(localDB.get('view') === 'narr' ? 'narr' : 'listen');
+
 /* ===== indicador de velocidade atual ===== */
 function updateRateBadge(){
   const v = document.getElementById('rbValue');
@@ -2226,6 +2753,10 @@ tmrRender();
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement.tagName;
   if(tag === 'TEXTAREA' || tag === 'INPUT') return;
+  if(!viewNarr.hidden){
+    if(e.code === 'Space'){ e.preventDefault(); nToggle(); }
+    return;
+  }
   if(readingOverlay.classList.contains('show')) return;
   if(document.getElementById('explModal').classList.contains('show')) return;
   if(document.getElementById('pickerModal').classList.contains('show')) return;
