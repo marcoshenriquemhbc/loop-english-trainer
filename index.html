@@ -337,6 +337,18 @@
   .mus-speed.on{ background: var(--crimson); border-color: var(--crimson); color: #fff; }
   #musLyrics{ min-height: 220px; }
   .mus-saved{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .sent-prev{ font-size:13px; line-height:1.4; color:var(--muted); margin-bottom:10px; }
+  .sent-prev .sn-tag{ font-family:'JetBrains Mono', monospace; font-size:10px; text-transform:uppercase; letter-spacing:.08em; margin-right:6px; }
+  .expl-inline{ background:var(--surface-2); border:1px solid var(--line); border-left:3px solid var(--amber); border-radius:4px; padding:14px 16px; margin-top:12px; font-size:15px; line-height:1.7; color:var(--text); white-space:pre-wrap; }
+  .expl-inline .expl-muted{ color:var(--muted); font-style:italic; }
+  .expl-inline .expl-err{ color:#f4a6b4; }
+  .expl-inline-foot{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .expl-inline-foot:empty{ display:none; }
+  .expl-inline-foot button{ background:var(--surface); color:var(--text); border:1px solid var(--line); padding:8px 12px; font-size:12px; }
+  .expl-inline-foot button:hover{ border-color:var(--crimson); }
+  .expl-inline .expl-key input{ width:100%; margin-top:6px; background:var(--surface); border:1px solid var(--line); color:var(--text); padding:10px 12px; border-radius:4px; font-family:'JetBrains Mono', monospace; font-size:13px; }
+  .rate-badge{ cursor:pointer; }
+  .rate-badge:hover{ border-color:var(--crimson); }
 </style>
 </head>
 <body>
@@ -460,6 +472,7 @@
 
     <div class="sentence-card" id="sentenceCard">
       <div class="sent-label" id="sentLabel"></div>
+      <div class="sent-prev"><span class="sn-tag">anterior</span><span id="sentPrevText"></span></div>
       <div class="sent-nav">
         <button class="nav-arrow" id="sentPrevBtn" title="Frase anterior" aria-label="Frase anterior">◀</button>
         <div class="sent-text">
@@ -470,8 +483,9 @@
       </div>
       <div class="sent-actions">
         <button class="expl-btn" id="explBtn"><span class="expl-dot"></span>Explicar esta frase</button>
-        <div class="rate-badge" id="rateBadge"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
+        <div class="rate-badge" id="rateBadge" role="button" tabindex="0" title="Toque para manter esta velocidade"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
       </div>
+      <div class="expl-inline" id="explInline" hidden><div class="expl-inline-body" id="explInlineBody"></div><div class="expl-inline-foot" id="explInlineFoot"></div></div>
       <div class="sent-next"><span class="sn-tag">próxima</span><span id="sentNext"></span></div>
     </div>
 
@@ -1362,9 +1376,11 @@ function updateSentenceCard(){
   document.getElementById('sentLabel').textContent = `Frase ${currentBlock + 1} de ${segments.length}`;
   document.getElementById('sentCur').textContent = segments[currentBlock] ? segments[currentBlock].text : '';
   document.getElementById('sentPt').textContent = ptLines[currentBlock] || '';
+  document.getElementById('sentPrevText').textContent = segments[currentBlock - 1] ? segments[currentBlock - 1].text : '— início —';
   document.getElementById('sentNext').textContent = segments[currentBlock + 1] ? segments[currentBlock + 1].text : '— fim —';
   document.getElementById('sentPrevBtn').disabled = currentBlock <= 0;
   document.getElementById('sentNextBtn').disabled = currentBlock >= segments.length - 1;
+  if(explIndex !== -1 && explIndex !== currentBlock) closeExplInline();
 }
 
 /* ----- tradução: carregar, salvar manualmente, status ----- */
@@ -1526,10 +1542,29 @@ function setExplFoot(buttons){
   });
 }
 
-function openExplModal(index){
+function openExplInline(index){
   explIndex = index;
-  document.getElementById('explTitle').textContent = `Frase ${index + 1} de ${segments.length}`;
-  document.getElementById('explModal').classList.add('show');
+  document.getElementById('explInline').hidden = false;
+  document.getElementById('explBtn').innerHTML = '<span class="expl-dot"></span>Ocultar explicação';
+}
+function closeExplInline(){
+  explIndex = -1;
+  stopSpeech();
+  const box = document.getElementById('explInline');
+  if(box) box.hidden = true;
+  const btn = document.getElementById('explBtn');
+  if(btn) btn.innerHTML = '<span class="expl-dot"></span>Explicar esta frase';
+}
+function setInlineBody(html){ document.getElementById('explInlineBody').innerHTML = html; }
+function setInlineFoot(buttons){
+  const foot = document.getElementById('explInlineFoot');
+  foot.innerHTML = '';
+  buttons.forEach(b => {
+    const el = document.createElement('button');
+    el.textContent = b.label;
+    el.addEventListener('click', b.onClick);
+    foot.appendChild(el);
+  });
 }
 function closeExplModal(){
   explIndex = -1;
@@ -1636,39 +1671,36 @@ async function speakGemini(text){
 
 function showExplText(index, text){
   if(explIndex !== index) return;
-  setExplBody(escapeHtml(text));
-  setExplFoot([
-    { label: 'Gerar de novo', onClick: () => explainSentence(index, true) },
+  setInlineBody(escapeHtml(text));
+  setInlineFoot([
     { label: 'Ouvir (Gemini)', onClick: () => speakGemini(text) },
     { label: 'Ouvir (navegador)', onClick: () => speakBrowser(text) },
-    { label: 'Parar', onClick: stopSpeech }
+    { label: 'Parar', onClick: stopSpeech },
+    { label: 'Gerar de novo', onClick: () => explainSentence(index, true) }
   ]);
 }
 function showExplLoading(index){
   if(explIndex !== index) return;
-  setExplBody('<span class="expl-muted">explicando a frase...</span>');
-  setExplFoot([]);
+  setInlineBody('<span class="expl-muted">explicando a frase...</span>');
+  setInlineFoot([]);
 }
 function showExplError(index, message){
   if(explIndex !== index) return;
-  setExplBody('<span class="expl-err">Não consegui gerar a explicação: ' + escapeHtml(message) + '</span>');
-  setExplFoot([
-    { label: 'Trocar chave', onClick: () => showKeyForm(index) },
-    { label: 'Tentar de novo', primary: true, onClick: () => explainSentence(index, true) }
-  ]);
+  setInlineBody('<span class="expl-err">Não consegui gerar a explicação: ' + escapeHtml(message) + '</span>');
+  setInlineFoot([{ label: 'Tentar de novo', onClick: () => explainSentence(index, true) }]);
 }
 function showKeyForm(index){
   if(explIndex !== index) return;
-  setExplBody(
+  setInlineBody(
     '<div class="expl-key">' +
       '<span class="field-label">Chave da API do Gemini</span>' +
       '<input type="password" id="explKeyInput" placeholder="cole sua chave aqui" autocomplete="off">' +
       '<div style="margin-top:8px;font-size:12px;color:var(--muted);">Pegue uma chave grátis em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica guardada só neste navegador.</div>' +
     '</div>'
   );
-  setExplFoot([{ label: 'Salvar e explicar', primary: true, onClick: () => {
+  setInlineFoot([{ label: 'Salvar e explicar', onClick: () => {
     const v = (document.getElementById('explKeyInput').value || '').trim();
-    if(!v){ return; }
+    if(!v) return;
     localDB.set(GEMINI_KEY_STORAGE, v);
     explainSentence(index, true);
   }}]);
@@ -1678,7 +1710,7 @@ function showKeyForm(index){
 async function explainSentence(index, force){
   if(!segments || !segments[index] || explBusy) return;
   const key = currentKey;
-  openExplModal(index);
+  openExplInline(index);
 
   if(!force){
     const cached = readExplCache(index);
@@ -1701,8 +1733,10 @@ async function explainSentence(index, force){
   }
 }
 
+/* o botão abre e fecha a caixa; a explicação só é gerada na primeira vez */
 document.getElementById('explBtn').addEventListener('click', () => {
   if(!segments) return;
+  if(explIndex === currentBlock){ closeExplInline(); return; }
   explainSentence(currentBlock, false);
 });
 document.getElementById('explClose').addEventListener('click', closeExplModal);
@@ -1813,7 +1847,7 @@ function showUnitTimes(){
 
 function seekToBlock(index, play){
   flushCurrentNote(); flushStudyTime();
-  if(explIndex !== -1 && explIndex !== index) closeExplModal();
+  if(explIndex !== -1 && explIndex !== index) closeExplInline();
   currentBlock = Math.max(0, Math.min(index, totalBlocks - 1));
   blockRepeatCount = 0;
   visited.add(currentBlock);
@@ -3052,6 +3086,20 @@ setInterval(() => {
 
 musRenderList();
 narrRenderLib();
+/* a caixinha de velocidade: tocar nela mantém a velocidade que está tocando agora */
+function lockCurrentSpeed(){
+  const r = currentPassRate();
+  currentRate = r;
+  localDB.set('rate', String(r));
+  if(variableOn) setVariable(false);
+  if(engine) engine.setRate(r);
+  updateRateBadge();
+}
+document.getElementById('rateBadge').addEventListener('click', lockCurrentSpeed);
+document.getElementById('rateBadge').addEventListener('keydown', (e) => {
+  if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); lockCurrentSpeed(); }
+});
+
 showView(['narr', 'music'].includes(localDB.get('view')) ? localDB.get('view') : 'listen');
 
 /* ===== indicador de velocidade atual ===== */
