@@ -483,7 +483,7 @@
       </div>
       <div class="sent-actions">
         <button class="expl-btn" id="explBtn"><span class="expl-dot"></span>Explicar esta frase</button>
-        <div class="rate-badge" id="rateBadge" role="button" tabindex="0" title="Toque para manter esta velocidade"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
+        <div class="rate-badge" id="rateBadge" role="button" tabindex="0" title="Toque para manter esta velocidade. Toque de novo para voltar à variável"><div class="rb-value" id="rbValue">1x</div><div class="rb-label" id="rbLabel">velocidade fixa</div></div>
       </div>
       <div class="expl-inline" id="explInline" hidden><div class="expl-inline-body" id="explInlineBody"></div><div class="expl-inline-foot" id="explInlineFoot"></div></div>
       <div class="sent-next"><span class="sn-tag">próxima</span><span id="sentNext"></span></div>
@@ -3088,12 +3088,22 @@ musRenderList();
 narrRenderLib();
 /* a caixinha de velocidade: tocar nela mantém a velocidade que está tocando agora */
 function lockCurrentSpeed(){
-  const r = currentPassRate();
-  currentRate = r;
-  localDB.set('rate', String(r));
-  if(variableOn) setVariable(false);
-  if(engine) engine.setRate(r);
-  updateRateBadge();
+  /* 1st tap: keep the speed playing now (and remember that variable speed was on)
+     2nd tap: go back to the variable speed that was on before */
+  if(variableOn){
+    const r = currentPassRate();
+    currentRate = r;
+    localDB.set('rate', String(r));
+    localDB.set('varRestore', '1');
+    setVariable(false);
+    if(engine) engine.setRate(r);
+    updateRateBadge();
+    return;
+  }
+  if(localDB.get('varRestore') === '1'){
+    localDB.set('varRestore', '0');
+    setVariable(true);
+  }
 }
 document.getElementById('rateBadge').addEventListener('click', lockCurrentSpeed);
 document.getElementById('rateBadge').addEventListener('keydown', (e) => {
